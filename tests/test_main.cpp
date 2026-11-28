@@ -18,6 +18,10 @@
 #include <string>
 #include <vector>
 
+#ifdef SOPF_OPENMP_ENABLED
+#include <omp.h>
+#endif
+
 #define C_RESET  "\033[0m"
 #define C_GREEN  "\033[32m"
 #define C_RED    "\033[31m"
@@ -353,6 +357,127 @@ int main() {
     run_test("graph_stats", test_graph_stats);
     run_test("timer", test_timer);
     run_test("node_finder", test_node_finder);
+
+#ifdef SOPF_OPENMP_ENABLED
+    printf(C_BOLD "\n── OpenMP Parallel Tests ──\n\n" C_RESET);
+
+    // Test: OMP Pareto produces valid Pareto front
+    run_test("omp_pareto_valid", []() {
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv");
+        ParetoFront front = omp_pareto_search(graph, 0, 9, 2);
+        ASSERT_TRUE(!front.empty());
+        ASSERT_TRUE(validate_pareto_front(front));
+    });
+
+    // Test: OMP matches serial on 1 thread
+    run_test("omp_matches_serial_1t", []() {
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv");
+        ParetoFront serial = serial_pareto_search(graph, 0, 9);
+        ParetoFront omp1   = omp_pareto_search(graph, 0, 9, 1);
+        ASSERT_EQ(serial.size(), omp1.size());
+        for (size_t i = 0; i < serial.size(); ++i) {
+            ASSERT_EQ(serial.paths[i].total_hops, omp1.paths[i].total_hops);
+            ASSERT_EQ(serial.paths[i].total_severity, omp1.paths[i].total_severity);
+        }
+    });
+
+    // Test: OMP matches serial on 2 threads
+    run_test("omp_matches_serial_2t", []() {
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv");
+        ParetoFront serial = serial_pareto_search(graph, 0, 9);
+        ParetoFront omp2   = omp_pareto_search(graph, 0, 9, 2);
+        ASSERT_EQ(serial.size(), omp2.size());
+        for (size_t i = 0; i < serial.size(); ++i) {
+            ASSERT_EQ(serial.paths[i].total_hops, omp2.paths[i].total_hops);
+            ASSERT_EQ(serial.paths[i].total_severity, omp2.paths[i].total_severity);
+        }
+    });
+
+    // Test: OMP matches serial on 4 threads
+    run_test("omp_matches_serial_4t", []() {
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv");
+        ParetoFront serial = serial_pareto_search(graph, 0, 9);
+        ParetoFront omp4   = omp_pareto_search(graph, 0, 9, 4);
+        ASSERT_EQ(serial.size(), omp4.size());
+        for (size_t i = 0; i < serial.size(); ++i) {
+            ASSERT_EQ(serial.paths[i].total_hops, omp4.paths[i].total_hops);
+            ASSERT_EQ(serial.paths[i].total_severity, omp4.paths[i].total_severity);
+        }
+    });
+
+    // Test: OMP matches serial on 8 threads
+    run_test("omp_matches_serial_8t", []() {
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv");
+        ParetoFront serial = serial_pareto_search(graph, 0, 9);
+        ParetoFront omp8   = omp_pareto_search(graph, 0, 9, 8);
+        ASSERT_EQ(serial.size(), omp8.size());
+        for (size_t i = 0; i < serial.size(); ++i) {
+            ASSERT_EQ(serial.paths[i].total_hops, omp8.paths[i].total_hops);
+            ASSERT_EQ(serial.paths[i].total_severity, omp8.paths[i].total_severity);
+        }
+    });
+
+    // Test: OMP Pareto contains BFS result
+    run_test("omp_pareto_contains_bfs", []() {
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv");
+        AttackPath bfs = bfs_shortest_path(graph, 0, 9);
+        ParetoFront omp_front = omp_pareto_search(graph, 0, 9, 4);
+        if (!bfs.nodes.empty() && !omp_front.empty()) {
+            uint32_t min_hops = omp_front.paths.front().total_hops;
+            ASSERT_EQ(min_hops, bfs.total_hops);
+        }
+    });
+
+    // Test: OMP Pareto contains Dijkstra result
+    run_test("omp_pareto_contains_dijkstra", []() {
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv");
+        AttackPath dijk = dijkstra_min_severity(graph, 0, 9);
+        ParetoFront omp_front = omp_pareto_search(graph, 0, 9, 4);
+        if (!dijk.nodes.empty() && !omp_front.empty()) {
+            uint32_t min_sev = INF_COST;
+            for (const auto& p : omp_front.paths)
+                if (p.total_severity < min_sev) min_sev = p.total_severity;
+            ASSERT_EQ(min_sev, dijk.total_severity);
+        }
+    });
+
+    // Test: OMP handles unreachable target
+    run_test("omp_unreachable", []() {
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv");
+        ParetoFront front = omp_pareto_search(graph, 9, 0, 4);
+        ASSERT_TRUE(front.empty());
+    });
+
+    // Test: OMP with stats API
+    run_test("omp_with_stats", []() {
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv");
+        double exp_ms, mrg_ms;
+        size_t labels, pruned, levels, max_f;
+        ParetoFront front = omp_pareto_search_with_stats(
+            graph, 0, 9, 2, exp_ms, mrg_ms, labels, pruned, levels, max_f);
+        ASSERT_TRUE(!front.empty());
+        ASSERT_TRUE(levels > 0);
+        ASSERT_TRUE(labels > 0);
+    });
+#endif
 
     printf(C_BOLD "\n──────────────────────────────────────────────────────────\n");
     printf("  Results: " C_GREEN "%d passed" C_RESET C_BOLD ", ", tests_passed);

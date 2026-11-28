@@ -23,6 +23,29 @@ AttackPath dijkstra_min_severity(const CSRGraph& graph, NodeId source, NodeId ta
 /// Finds the complete Pareto front of (hops, severity) non-dominated paths.
 ParetoFront serial_pareto_search(const CSRGraph& graph, NodeId source, NodeId target);
 
+// ── OpenMP parallel Pareto search (Phase 2) ─────────────────────────────────
+
+#ifdef SOPF_OPENMP_ENABLED
+
+/// OpenMP bulk-synchronous parallel Pareto search.
+/// Processes one hop-level per BSP super-step; frontier expansion is
+/// parallelized across threads with per-vertex spinlocks for label merging.
+ParetoFront omp_pareto_search(const CSRGraph& graph, NodeId source, NodeId target,
+                              int num_threads = 0);
+
+/// Same as above, but also returns detailed parallel-performance counters.
+ParetoFront omp_pareto_search_with_stats(const CSRGraph& graph,
+                                          NodeId source, NodeId target,
+                                          int num_threads,
+                                          double& expand_ms_out,
+                                          double& merge_ms_out,
+                                          size_t& labels_processed_out,
+                                          size_t& labels_pruned_out,
+                                          size_t& frontier_levels_out,
+                                          size_t& max_frontier_out);
+
+#endif  // SOPF_OPENMP_ENABLED
+
 // ── Remediation ranking ─────────────────────────────────────────────────────
 
 /// Rank candidate edge removals by exposure eliminated per unit cost.

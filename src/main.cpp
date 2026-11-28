@@ -21,6 +21,10 @@
 #include <string>
 #include <vector>
 
+#ifdef SOPF_OPENMP_ENABLED
+#include <omp.h>
+#endif
+
 using namespace sopf;
 
 // ── ANSI color codes ────────────────────────────────────────────────────────
@@ -236,6 +240,7 @@ static void print_usage(const char* prog) {
     printf("  --target <id|name>  Target node (default: Domain Admins)\n");
     printf("  --algorithm <algo>  bfs, dijkstra, pareto, all (default: all)\n");
     printf("  --runs <n>          Number of benchmark runs (default: 5)\n");
+    printf("  --threads <n>       Number of OpenMP threads (default: auto)\n");
     printf("  --output <path>     Write results JSON to file\n");
     printf("  --verbose           Verbose output\n");
     printf("  --stats             Print graph statistics\n");
@@ -254,6 +259,7 @@ int main(int argc, char* argv[]) {
     std::string algorithm = "all";
     std::string output_path;
     int num_runs = 5;
+    int num_threads = 0;  // 0 = auto (OMP_NUM_THREADS or hardware default)
     bool verbose = false;
     bool show_stats = false;
     bool remediate = true;
@@ -272,6 +278,7 @@ int main(int argc, char* argv[]) {
         else if (strcmp(argv[i], "--algorithm") == 0 && i + 1 < argc) algorithm = argv[++i];
         else if (strcmp(argv[i], "--output") == 0 && i + 1 < argc) output_path = argv[++i];
         else if (strcmp(argv[i], "--runs") == 0 && i + 1 < argc) num_runs = std::stoi(argv[++i]);
+        else if (strcmp(argv[i], "--threads") == 0 && i + 1 < argc) num_threads = std::stoi(argv[++i]);
         else if (strcmp(argv[i], "--verbose") == 0) verbose = true;
         else if (strcmp(argv[i], "--stats") == 0) show_stats = true;
         else if (strcmp(argv[i], "--no-remediate") == 0) remediate = false;
@@ -288,6 +295,18 @@ int main(int argc, char* argv[]) {
     }
 
     print_banner();
+
+    // ── Set OpenMP threads ──────────────────────────────────────────────
+#ifdef SOPF_OPENMP_ENABLED
+    if (num_threads > 0) {
+        omp_set_num_threads(num_threads);
+    } else {
+        num_threads = omp_get_max_threads();
+    }
+    printf("  %sParallelism:%s OpenMP with %d thread(s)\n", C_BOLD, C_RESET, num_threads);
+#else
+    printf("  %sParallelism:%s Serial (OpenMP not enabled)\n", C_BOLD, C_RESET);
+#endif
 
     // ── Load graph ──────────────────────────────────────────────────────
     CSRGraph graph;
@@ -377,6 +396,10 @@ int main(int argc, char* argv[]) {
     bool run_bfs    = (algorithm == "all" || algorithm == "bfs");
     bool run_dijk   = (algorithm == "all" || algorithm == "dijkstra");
     bool run_pareto = (algorithm == "all" || algorithm == "pareto");
+    bool run_omp    = false;
+#ifdef SOPF_OPENMP_ENABLED
+    run_omp = (algorithm == "all" || algorithm == "omp" || algorithm == "pareto_omp");
+#endif
 
     if (run_bfs) {
         ScopedTimer t("BFS");
@@ -396,8 +419,26 @@ int main(int argc, char* argv[]) {
         ScopedTimer t("Pareto search");
         front = serial_pareto_search(graph, source, target);
         pareto_ms = t.stop();
-        print_timing("Pareto label-setting", pareto_ms);
+        print_timing("Pareto label-setting (serial)", pareto_ms);
     }
+
+    // ── OpenMP Parallel Pareto ──────────────────────────────────────────
+    ParetoFront omp_front;
+    double omp_pareto_ms = 0;
+    double omp_expand_ms = 0, omp_merge_ms = 0;
+    size_t omp_labels = 0, omp_pruned = 0, omp_levels = 0, omp_max_frontier = 0;
+
+#ifdef SOPF_OPENMP_ENABLED
+    if (run_omp) {
+        ScopedTimer t("OMP Pareto search");
+        omp_front = omp_pareto_search_with_stats(graph, source, target, num_threads,
+                                                  omp_expand_ms, omp_merge_ms,
+                                                  omp_labels, omp_pruned,
+                                                  omp_levels, omp_max_frontier);
+        omp_pareto_ms = t.stop();
+        print_timing("Pareto label-setting (OpenMP)", omp_pareto_ms);
+    }
+#endif
 
     // ── Display results ─────────────────────────────────────────────────
     printf("\n%s%s══════════════════════════════════════════════════════════╗%s\n",
@@ -442,11 +483,94 @@ int main(int argc, char* argv[]) {
         }
     }
 
+#ifdef SOPF_OPENMP_ENABLED
+    if (run_omp && !omp_front.empty()) {
+        printf("\n%s%s══ OPENMP PARALLEL PARETO FRONT (%zu paths) ══%s\n",
+               C_BOLD, C_MAGENTA, omp_front.size(), C_RESET);
+
+        printf("\n  %s%-6s  %-10s  %-10s  %-10s  %-8s%s\n",
+               C_BOLD, "Path#", "Hops", "Severity", "Coverage", "Risk", C_RESET);
+        printf("  %s──────  ──────────  ──────────  ──────────  ────────%s\n",
+               C_GRAY, C_RESET);
+        for (size_t i = 0; i < omp_front.paths.size(); ++i) {
+            const auto& p = omp_front.paths[i];
+            const char* risk_color = p.risk_score >= 3.0 ? C_RED :
+                                     (p.risk_score >= 2.0 ? C_YELLOW : C_GREEN);
+            printf("  %-6zu  %-10u  %-10u  %-10u  %s%-8.2f%s\n",
+                   i + 1, p.total_hops, p.total_severity,
+                   p.total_detection_coverage, risk_color, p.risk_score, C_RESET);
+        }
+
+        if (validate_pareto_front(omp_front)) {
+            printf("  %s✓ OMP Pareto front validated: no dominated solutions%s\n",
+                   C_GREEN, C_RESET);
+        } else {
+            printf("  %s✗ WARNING: Dominated solutions found in OMP Pareto front!%s\n",
+                   C_RED, C_RESET);
+        }
+
+        // ── Correctness comparison against serial ───────────────────────
+        if (run_pareto && !front.empty()) {
+            printf("\n  %s── Serial vs OpenMP Correctness ──%s\n", C_BOLD, C_RESET);
+            bool match = (front.size() == omp_front.size());
+            if (match) {
+                for (size_t i = 0; i < front.size(); ++i) {
+                    if (front.paths[i].total_hops != omp_front.paths[i].total_hops ||
+                        front.paths[i].total_severity != omp_front.paths[i].total_severity) {
+                        match = false;
+                        break;
+                    }
+                }
+            }
+            if (match) {
+                printf("  %s✓ MATCH: Serial and OpenMP fronts are identical%s\n",
+                       C_GREEN, C_RESET);
+            } else {
+                printf("  %s⚠ MISMATCH: Serial (%zu paths) vs OpenMP (%zu paths)%s\n",
+                       C_YELLOW, front.size(), omp_front.size(), C_RESET);
+                printf("    Serial paths:  ");
+                for (const auto& p : front.paths) printf("(%u,%u) ", p.total_hops, p.total_severity);
+                printf("\n    OpenMP paths:  ");
+                for (const auto& p : omp_front.paths) printf("(%u,%u) ", p.total_hops, p.total_severity);
+                printf("\n");
+            }
+
+            // Speedup
+            if (pareto_ms > 0 && omp_pareto_ms > 0) {
+                double speedup = pareto_ms / omp_pareto_ms;
+                double efficiency = speedup / num_threads;
+                printf("\n  %s── Parallel Performance ──%s\n", C_BOLD, C_RESET);
+                printf("  Serial time:    %10.3f ms\n", pareto_ms);
+                printf("  OpenMP time:    %10.3f ms (%d threads)\n", omp_pareto_ms, num_threads);
+                printf("  %sSpeedup:        %10.2fx%s\n",
+                       speedup >= 1.0 ? C_GREEN : C_RED, speedup, C_RESET);
+                printf("  Efficiency:     %10.2f%%\n", efficiency * 100.0);
+                printf("  Expand time:    %10.3f ms (%.1f%%)\n",
+                       omp_expand_ms, 100.0 * omp_expand_ms / omp_pareto_ms);
+                printf("  Merge time:     %10.3f ms (%.1f%%)\n",
+                       omp_merge_ms, 100.0 * omp_merge_ms / omp_pareto_ms);
+                printf("  Labels:         %10zu processed, %zu pruned\n",
+                       omp_labels, omp_pruned);
+                printf("  Frontier:       %10zu levels, max size %zu\n",
+                       omp_levels, omp_max_frontier);
+            }
+        }
+
+        // Show stealthiest from OMP front
+        if (omp_front.paths.size() > 1) {
+            print_path(graph, omp_front.paths.back(), "OMP STEALTHIEST PATH", C_GREEN);
+        }
+    }
+#endif
+
     // ── Remediation ranking ─────────────────────────────────────────────
     std::vector<Remediation> rems;
-    if (remediate && run_pareto && !front.empty()) {
+    // Use OMP front if available and serial front is empty
+    const ParetoFront& best_front = (!front.empty()) ? front :
+                                    (!omp_front.empty()) ? omp_front : front;
+    if (remediate && !best_front.empty()) {
         ScopedTimer t("Remediation ranking");
-        rems = remediation_rank(graph, front, source, target);
+        rems = remediation_rank(graph, best_front, source, target);
         double rem_ms = t.stop();
         print_timing("Remediation ranking", rem_ms);
         print_remediations(rems);
@@ -457,10 +581,18 @@ int main(int argc, char* argv[]) {
     printf("  Graph load:         %10.3f ms\n", load_ms);
     if (run_bfs)    printf("  BFS:                %10.3f ms\n", bfs_ms);
     if (run_dijk)   printf("  Dijkstra:           %10.3f ms\n", dijk_ms);
-    if (run_pareto) printf("  Pareto search:      %10.3f ms\n", pareto_ms);
+    if (run_pareto) printf("  Pareto (serial):    %10.3f ms\n", pareto_ms);
+#ifdef SOPF_OPENMP_ENABLED
+    if (run_omp)    printf("  Pareto (OpenMP/%d): %10.3f ms\n", num_threads, omp_pareto_ms);
+#endif
     if (run_pareto && pareto_ms > 0 && bfs_ms > 0) {
         printf("  Pareto/BFS ratio:   %10.2fx\n", pareto_ms / bfs_ms);
     }
+#ifdef SOPF_OPENMP_ENABLED
+    if (run_omp && run_pareto && omp_pareto_ms > 0 && pareto_ms > 0) {
+        printf("  Speedup (serial→OMP): %8.2fx\n", pareto_ms / omp_pareto_ms);
+    }
+#endif
     printf("  Peak memory:        %10zu KB\n", peak_rss_kb());
 
     // ── Write JSON output ───────────────────────────────────────────────
