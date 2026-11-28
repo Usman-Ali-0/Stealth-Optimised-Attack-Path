@@ -18,6 +18,7 @@ set(SOPF_SOURCES
     src/types.cpp
     src/graph.cpp
     src/algorithms.cpp
+    src/algorithms_omp.cpp
     src/timer.cpp
 )
 
