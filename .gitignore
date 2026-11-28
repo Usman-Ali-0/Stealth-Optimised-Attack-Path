@@ -1,0 +1,46 @@
+# Build
+build/
+build_*/
+cmake-build-*/
+*.zip
+*.o
+*.a
+*.so
+*.dylib
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Data (generated)
+data/tiny/
+data/small/
+data/medium/
+data/large/
+data/xlarge/
+data/extreme/
+data/real_ad/
+
+# Results
+benchmarks/results/
+demo/figures/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Binaries
+sopf
+sopf_tests
+sopf_bench
