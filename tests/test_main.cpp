@@ -14,7 +14,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -315,6 +317,7 @@ void test_timer() {
     // Do some work
     volatile int sum = 0;
     for (int i = 0; i < 100000; ++i) sum += i;
+    (void)sum;
     double ms = t.stop();
     ASSERT_TRUE(ms >= 0.0);
 }
@@ -330,6 +333,14 @@ void test_node_finder() {
     auto targets = graph.find_domain_admin_targets();
     ASSERT_TRUE(!targets.empty());
     ASSERT_EQ(targets[0], 9u);
+}
+
+static void verify_front_semantics(const CSRGraph& graph, const ParetoFront& front,
+                                   NodeId src, NodeId dst) {
+    ASSERT_TRUE(validate_pareto_front(front));
+    for (const auto& p : front.paths) {
+        ASSERT_TRUE(validate_path(graph, p, src, dst));
+    }
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -476,6 +487,235 @@ int main() {
         ASSERT_TRUE(!front.empty());
         ASSERT_TRUE(levels > 0);
         ASSERT_TRUE(labels > 0);
+    });
+
+    // Test: default num_threads = 0 works without out-of-bounds crash
+    run_test("omp_default_num_threads_zero", []() {
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv");
+        ParetoFront serial = serial_pareto_search(graph, 0, 9);
+        ParetoFront omp0   = omp_pareto_search(graph, 0, 9, 0);
+        verify_front_semantics(graph, omp0, 0, 9);
+        ASSERT_EQ(serial.size(), omp0.size());
+        for (size_t i = 0; i < serial.size(); ++i) {
+            ASSERT_EQ(serial.paths[i].total_hops, omp0.paths[i].total_hops);
+            ASSERT_EQ(serial.paths[i].total_severity, omp0.paths[i].total_severity);
+        }
+    });
+
+    // Test: analytical exact-answer Pareto front (4 distinct points)
+    //   Path A (1 hop):  0 -> 5           (GenericAll sev=5)        => (1, 5)
+    //   Path B (2 hops): 0 -> 1 -> 5      (CanRDP 2 + CanRDP 2)     => (2, 4)
+    //   Path C (3 hops): 0 -> 2 -> 3 -> 5 (MemberOf 1 * 3)          => (3, 3)
+    //   Path D (4 hops): 0 -> 4 -> 2 -> 3 -> 5 (Contains 1*4)       => dominated by (3,3)
+    //   Path E (2 hops dominated): 0 -> 4 -> 5 (WriteDACL 5 + 1=6)  => dominated by (1,5) & (2,4)
+    run_test("omp_exact_analytical_front", []() {
+        const char* dir = "/tmp/sopf_analytical_test";
+        std::filesystem::create_directories(dir);
+        {
+            std::ofstream nf(std::string(dir) + "/nodes.csv");
+            nf << "node_id,name,type,tier,attributes_json\n";
+            nf << "0,entry,User,2,\"{\"\"is_entry_point\"\": true}\"\n";
+            nf << "1,mid1,Computer,1,{}\n";
+            nf << "2,mid2,Group,2,{}\n";
+            nf << "3,mid3,Group,1,{}\n";
+            nf << "4,mid4,OU,2,{}\n";
+            nf << "5,Domain Admins,Group,0,{}\n";
+        }
+        {
+            std::ofstream ef(std::string(dir) + "/edges.csv");
+            ef << "src_id,dst_id,src_name,dst_name,src_type,dst_type,"
+                  "edge_type,severity,detection_coverage,attack_technique,src_tier,dst_tier\n";
+            ef << "0,5,entry,Domain Admins,User,Group,GenericAll,5,2,T1222.001,2,0\n";
+            ef << "0,1,entry,mid1,User,Computer,CanRDP,2,3,T1021.001,2,1\n";
+            ef << "1,5,mid1,Domain Admins,Computer,Group,CanRDP,2,3,T1021.001,1,0\n";
+            ef << "0,2,entry,mid2,User,Group,MemberOf,1,0,,2,2\n";
+            ef << "2,3,mid2,mid3,Group,Group,MemberOf,1,0,,2,1\n";
+            ef << "3,5,mid3,Domain Admins,Group,Group,MemberOf,1,0,,1,0\n";
+            ef << "0,4,entry,mid4,User,OU,Contains,1,0,,2,2\n";
+            ef << "4,2,mid4,mid2,OU,Group,Contains,1,0,,2,2\n";
+            ef << "4,5,mid4,Domain Admins,OU,Group,WriteDACL,5,2,T1222.001,2,0\n";
+            // Multi-edge between 0->5 (worse alternative should never beat GenericAll/CanRDP)
+            ef << "0,1,entry,mid1,User,Computer,WriteDACL,5,2,T1222.001,2,1\n";
+        }
+        CSRGraph graph;
+        ASSERT_TRUE(graph.load_csv(std::string(dir) + "/edges.csv",
+                                   std::string(dir) + "/nodes.csv"));
+        // Verify entry-point parsing from attributes_json
+        auto eps = graph.find_entry_points();
+        ASSERT_EQ(eps.size(), 1u);
+        ASSERT_EQ(eps[0], 0u);
+
+        ParetoFront serial = serial_pareto_search(graph, 0, 5);
+        verify_front_semantics(graph, serial, 0, 5);
+        ASSERT_EQ(serial.size(), 3u);
+        ASSERT_EQ(serial.paths[0].total_hops, 1u); ASSERT_EQ(serial.paths[0].total_severity, 5u);
+        ASSERT_EQ(serial.paths[1].total_hops, 2u); ASSERT_EQ(serial.paths[1].total_severity, 4u);
+        ASSERT_EQ(serial.paths[2].total_hops, 3u); ASSERT_EQ(serial.paths[2].total_severity, 3u);
+
+        for (int nt : {1, 2, 4, 8}) {
+            ParetoFront omp = omp_pareto_search(graph, 0, 5, nt);
+            verify_front_semantics(graph, omp, 0, 5);
+            ASSERT_EQ(omp.size(), 3u);
+            for (size_t i = 0; i < 3; ++i) {
+                ASSERT_EQ(omp.paths[i].total_hops, serial.paths[i].total_hops);
+                ASSERT_EQ(omp.paths[i].total_severity, serial.paths[i].total_severity);
+            }
+        }
+    });
+
+    // Test: cyclic graph with self-loops and multi-edges
+    run_test("omp_cyclic_selfloop_multiedge", []() {
+        const char* dir = "/tmp/sopf_cyclic_test";
+        std::filesystem::create_directories(dir);
+        {
+            std::ofstream nf(std::string(dir) + "/nodes.csv");
+            nf << "node_id,name,type,tier,attributes_json\n";
+            for (int i = 0; i < 6; ++i) {
+                nf << i << "," << (i == 5 ? "Domain Admins" : "n" + std::to_string(i))
+                   << ",User," << (i == 5 ? 0 : 2) << ",{}\n";
+            }
+        }
+        {
+            std::ofstream ef(std::string(dir) + "/edges.csv");
+            ef << "src_id,dst_id,src_name,dst_name,src_type,dst_type,"
+                  "edge_type,severity,detection_coverage,attack_technique,src_tier,dst_tier\n";
+            // Cycles and self-loops
+            ef << "0,0,n0,n0,User,User,CanRDP,2,3,T1021.001,2,2\n";
+            ef << "1,1,n1,n1,User,User,HasSession,3,1,T1563,2,2\n";
+            ef << "0,1,n0,n1,User,User,GenericAll,5,2,T1222.001,2,2\n";
+            ef << "0,1,n0,n1,User,User,MemberOf,1,0,,2,2\n";
+            ef << "1,0,n1,n0,User,User,MemberOf,1,0,,2,2\n";
+            ef << "1,2,n1,n2,User,User,AdminTo,4,3,T1078,2,2\n";
+            ef << "2,1,n2,n1,User,User,MemberOf,1,0,,2,2\n";
+            ef << "2,5,n2,Domain Admins,User,User,WriteDACL,5,2,T1222.001,2,0\n";
+            ef << "0,3,n0,n3,User,User,CanRDP,2,3,T1021.001,2,2\n";
+            ef << "3,4,n3,n4,User,User,CanRDP,2,3,T1021.001,2,2\n";
+            ef << "4,5,n4,Domain Admins,User,User,MemberOf,1,0,,2,0\n";
+        }
+        CSRGraph graph;
+        ASSERT_TRUE(graph.load_csv(std::string(dir) + "/edges.csv",
+                                   std::string(dir) + "/nodes.csv"));
+        ParetoFront serial = serial_pareto_search(graph, 0, 5);
+        verify_front_semantics(graph, serial, 0, 5);
+        for (int nt : {0, 1, 2, 4, 8}) {
+            ParetoFront omp = omp_pareto_search(graph, 0, 5, nt);
+            verify_front_semantics(graph, omp, 0, 5);
+            ASSERT_EQ(serial.size(), omp.size());
+            for (size_t i = 0; i < serial.size(); ++i) {
+                ASSERT_EQ(serial.paths[i].total_hops, omp.paths[i].total_hops);
+                ASSERT_EQ(serial.paths[i].total_severity, omp.paths[i].total_severity);
+            }
+        }
+    });
+
+    // Test: 10 randomized graphs comparing serial vs OpenMP (1,2,4,8 threads)
+    run_test("omp_random_graphs_parity", []() {
+        const char* dir = "/tmp/sopf_rand_test";
+        std::filesystem::create_directories(dir);
+        const EdgeType ets[] = {
+            EdgeType::MemberOf, EdgeType::CanRDP, EdgeType::HasSession,
+            EdgeType::AdminTo, EdgeType::GenericAll
+        };
+        for (int g = 0; g < 10; ++g) {
+            std::mt19937 rng(1000u + static_cast<unsigned>(g));
+            const int n_nodes = 60;
+            {
+                std::ofstream nf(std::string(dir) + "/nodes.csv");
+                nf << "node_id,name,type,tier,attributes_json\n";
+                for (int i = 0; i < n_nodes; ++i) {
+                    nf << i << "," << (i == n_nodes - 1 ? "Domain Admins" : "n" + std::to_string(i))
+                       << ",User,2,{}\n";
+                }
+            }
+            {
+                std::ofstream ef(std::string(dir) + "/edges.csv");
+                ef << "src_id,dst_id,src_name,dst_name,src_type,dst_type,"
+                      "edge_type,severity,detection_coverage,attack_technique,src_tier,dst_tier\n";
+                for (int e = 0; e < 260; ++e) {
+                    int u = static_cast<int>(rng() % n_nodes);
+                    int v = static_cast<int>(rng() % n_nodes);
+                    EdgeType et = ets[rng() % 5];
+                    ef << u << "," << v << ",n" << u << ",n" << v << ",User,User,"
+                       << edge_type_to_string(et) << ","
+                       << static_cast<int>(get_default_severity(et)) << ","
+                       << static_cast<int>(get_default_detection_coverage(et))
+                       << "," << get_attack_technique_id(et) << ",2,2\n";
+                }
+                // Ensure guaranteed path with mix of long-low and short-high paths
+                ef << "0,10,n0,n10,User,User,GenericAll,5,2,T1222.001,2,1\n";
+                ef << "10," << (n_nodes - 1) << ",n10,Domain Admins,User,User,GenericAll,5,2,T1222.001,1,0\n";
+            }
+            CSRGraph graph;
+            ASSERT_TRUE(graph.load_csv(std::string(dir) + "/edges.csv",
+                                       std::string(dir) + "/nodes.csv"));
+            ParetoFront serial = serial_pareto_search(graph, 0, n_nodes - 1);
+            verify_front_semantics(graph, serial, 0, n_nodes - 1);
+            for (int nt : {1, 2, 4, 8}) {
+                ParetoFront omp = omp_pareto_search(graph, 0, n_nodes - 1, nt);
+                verify_front_semantics(graph, omp, 0, n_nodes - 1);
+                ASSERT_EQ(serial.size(), omp.size());
+                for (size_t i = 0; i < serial.size(); ++i) {
+                    ASSERT_EQ(serial.paths[i].total_hops, omp.paths[i].total_hops);
+                    ASSERT_EQ(serial.paths[i].total_severity, omp.paths[i].total_severity);
+                }
+            }
+        }
+    });
+
+    // Test: counterfactual remediation serial vs OpenMP parity
+    run_test("omp_counterfactual_remediation_parity", []() {
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv");
+        ParetoFront front = omp_pareto_search(graph, 0, 9, 4);
+        auto rem_s = evaluate_remediations_serial(graph, front, 0, 9, 20);
+        auto rem_p = evaluate_remediations_omp(graph, front, 0, 9, 20, 4);
+        ASSERT_EQ(rem_s.size(), rem_p.size());
+        ASSERT_TRUE(!rem_s.empty());
+        for (size_t i = 0; i < rem_s.size(); ++i) {
+            ASSERT_EQ(rem_s[i].edge_src, rem_p[i].edge_src);
+            ASSERT_EQ(rem_s[i].edge_dst, rem_p[i].edge_dst);
+            ASSERT_EQ(static_cast<uint8_t>(rem_s[i].edge_type),
+                      static_cast<uint8_t>(rem_p[i].edge_type));
+            ASSERT_EQ(rem_s[i].priority_score, rem_p[i].priority_score);
+        }
+    });
+
+    // Test: real generated datasets parity across entry points (tiny + small)
+    run_test("omp_generated_datasets_parity", []() {
+        for (const char* ds : {"tiny", "small"}) {
+            std::string base = std::string("../data/") + ds;
+            if (!std::filesystem::exists(base + "/edges.csv")) {
+                base = std::string("data/") + ds;
+            }
+            if (!std::filesystem::exists(base + "/edges.csv")) continue;
+
+            CSRGraph graph;
+            ASSERT_TRUE(graph.load_csv(base + "/edges.csv", base + "/nodes.csv"));
+            auto eps = graph.find_entry_points();
+            auto targets = graph.find_domain_admin_targets();
+            ASSERT_TRUE(!eps.empty());
+            ASSERT_TRUE(!targets.empty());
+            NodeId dst = targets[0];
+
+            size_t count = std::min<size_t>(eps.size(), 5);
+            for (size_t k = 0; k < count; ++k) {
+                NodeId src = eps[k];
+                ParetoFront serial = serial_pareto_search(graph, src, dst);
+                verify_front_semantics(graph, serial, src, dst);
+                for (int nt : {2, 4, 8}) {
+                    ParetoFront omp = omp_pareto_search(graph, src, dst, nt);
+                    verify_front_semantics(graph, omp, src, dst);
+                    ASSERT_EQ(serial.size(), omp.size());
+                    for (size_t i = 0; i < serial.size(); ++i) {
+                        ASSERT_EQ(serial.paths[i].total_hops, omp.paths[i].total_hops);
+                        ASSERT_EQ(serial.paths[i].total_severity, omp.paths[i].total_severity);
+                    }
+                }
+            }
+        }
     });
 #endif
 

@@ -15,6 +15,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <unordered_set>
@@ -85,7 +86,6 @@ static void print_path(const CSRGraph& graph, const AttackPath& path,
         if (i + 1 < path.nodes.size()) {
             if (i < path.edge_types.size()) {
                 uint8_t sev = get_default_severity(path.edge_types[i]);
-                const char* sev_color = sev >= 4 ? C_RED : (sev >= 3 ? C_YELLOW : C_GREEN);
                 printf(" %s─[%s sev:%u]─>%s ",
                        C_GRAY, edge_type_to_string(path.edge_types[i]), sev, C_RESET);
             } else {
@@ -170,7 +170,9 @@ static void write_results_json(const std::string& path,
                                 const AttackPath& dijk_path,
                                 const ParetoFront& front,
                                 const std::vector<Remediation>& rems,
-                                double bfs_ms, double dijk_ms, double pareto_ms) {
+                                double bfs_ms, double dijk_ms, double pareto_ms,
+                                double omp_pareto_ms, int num_threads,
+                                bool run_omp, bool serial_omp_match) {
     std::ofstream f(path);
     if (!f.is_open()) return;
 
@@ -204,7 +206,15 @@ static void write_results_json(const std::string& path,
       << ", \"edges\": " << graph.num_edges() << "},\n";
     f << "  \"timing\": {\"bfs_ms\": " << bfs_ms
       << ", \"dijkstra_ms\": " << dijk_ms
-      << ", \"pareto_ms\": " << pareto_ms << "},\n";
+      << ", \"pareto_ms\": " << pareto_ms
+      << ", \"omp_pareto_ms\": " << omp_pareto_ms
+      << ", \"threads\": " << num_threads << "},\n";
+    if (run_omp && pareto_ms > 0.0 && omp_pareto_ms > 0.0) {
+        double speedup = pareto_ms / omp_pareto_ms;
+        f << "  \"parallel\": {\"speedup_vs_serial\": " << speedup
+          << ", \"efficiency_vs_serial\": " << (speedup / std::max(1, num_threads))
+          << ", \"correct_vs_serial\": " << (serial_omp_match ? "true" : "false") << "},\n";
+    }
     f << "  \"bfs_path\": " << path_to_json(bfs_path) << ",\n";
     f << "  \"dijkstra_path\": " << path_to_json(dijk_path) << ",\n";
     f << "  \"pareto_front\": [\n";
@@ -238,13 +248,14 @@ static void print_usage(const char* prog) {
     printf("  --binary <path>     Load from binary format instead of CSV\n");
     printf("  --source <id|name>  Source node (default: first entry point)\n");
     printf("  --target <id|name>  Target node (default: Domain Admins)\n");
-    printf("  --algorithm <algo>  bfs, dijkstra, pareto, all (default: all)\n");
+    printf("  --algorithm <algo>  bfs, dijkstra, pareto, omp, all (default: all)\n");
     printf("  --runs <n>          Number of benchmark runs (default: 5)\n");
     printf("  --threads <n>       Number of OpenMP threads (default: auto)\n");
     printf("  --output <path>     Write results JSON to file\n");
     printf("  --verbose           Verbose output\n");
     printf("  --stats             Print graph statistics\n");
-    printf("  --remediate         Show remediation recommendations\n");
+    printf("  --eval-remediate    Run counterfactual remediation evaluation\n");
+    printf("  --no-remediate      Skip remediation recommendations\n");
     printf("  --help              Show this help\n");
 }
 
@@ -263,6 +274,7 @@ int main(int argc, char* argv[]) {
     bool verbose = false;
     bool show_stats = false;
     bool remediate = true;
+    bool eval_remediate = false;
 
     // Parse arguments
     for (int i = 1; i < argc; ++i) {
@@ -277,10 +289,14 @@ int main(int argc, char* argv[]) {
         else if (strcmp(argv[i], "--target") == 0 && i + 1 < argc) target_str = argv[++i];
         else if (strcmp(argv[i], "--algorithm") == 0 && i + 1 < argc) algorithm = argv[++i];
         else if (strcmp(argv[i], "--output") == 0 && i + 1 < argc) output_path = argv[++i];
-        else if (strcmp(argv[i], "--runs") == 0 && i + 1 < argc) num_runs = std::stoi(argv[++i]);
+        else if (strcmp(argv[i], "--runs") == 0 && i + 1 < argc) {
+            num_runs = std::stoi(argv[++i]);
+            (void)num_runs;
+        }
         else if (strcmp(argv[i], "--threads") == 0 && i + 1 < argc) num_threads = std::stoi(argv[++i]);
         else if (strcmp(argv[i], "--verbose") == 0) verbose = true;
         else if (strcmp(argv[i], "--stats") == 0) show_stats = true;
+        else if (strcmp(argv[i], "--eval-remediate") == 0) eval_remediate = true;
         else if (strcmp(argv[i], "--no-remediate") == 0) remediate = false;
         else {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
@@ -319,9 +335,12 @@ int main(int argc, char* argv[]) {
         } else {
             // Auto-detect: if input_path is a directory, look for edges.csv
             std::string edges_path = input_path;
-            if (input_path.back() == '/') {
-                edges_path = input_path + "edges.csv";
-                if (nodes_path.empty()) nodes_path = input_path + "nodes.csv";
+            std::error_code ec;
+            if (std::filesystem::is_directory(input_path, ec)) {
+                std::string dir = input_path;
+                if (!dir.empty() && dir.back() != '/') dir += '/';
+                edges_path = dir + "edges.csv";
+                if (nodes_path.empty()) nodes_path = dir + "nodes.csv";
             } else {
                 // Check if nodes file exists in same directory
                 if (nodes_path.empty()) {
@@ -358,7 +377,14 @@ int main(int argc, char* argv[]) {
         if (!entries.empty()) {
             source = entries[0];
         } else {
-            source = 10;  // Fallback: use a likely Tier-2 user node
+            // Fallback: pick first Tier-2 User node before falling back to ID 0
+            for (const auto& n : graph.all_nodes()) {
+                if (n.tier == Tier::Tier2 && n.type == NodeType::User) {
+                    source = n.id;
+                    break;
+                }
+            }
+            if (source == INVALID_NODE) source = 0;
         }
     }
 
@@ -427,6 +453,7 @@ int main(int argc, char* argv[]) {
     double omp_pareto_ms = 0;
     double omp_expand_ms = 0, omp_merge_ms = 0;
     size_t omp_labels = 0, omp_pruned = 0, omp_levels = 0, omp_max_frontier = 0;
+    bool serial_omp_match = true;
 
 #ifdef SOPF_OPENMP_ENABLED
     if (run_omp) {
@@ -516,14 +543,16 @@ int main(int argc, char* argv[]) {
             if (match) {
                 for (size_t i = 0; i < front.size(); ++i) {
                     if (front.paths[i].total_hops != omp_front.paths[i].total_hops ||
-                        front.paths[i].total_severity != omp_front.paths[i].total_severity) {
+                        front.paths[i].total_severity != omp_front.paths[i].total_severity ||
+                        !validate_path(graph, omp_front.paths[i], source, target)) {
                         match = false;
                         break;
                     }
                 }
             }
+            serial_omp_match = match;
             if (match) {
-                printf("  %s✓ MATCH: Serial and OpenMP fronts are identical%s\n",
+                printf("  %s✓ MATCH: Serial and OpenMP fronts and path semantics verified%s\n",
                        C_GREEN, C_RESET);
             } else {
                 printf("  %s⚠ MISMATCH: Serial (%zu paths) vs OpenMP (%zu paths)%s\n",
@@ -554,6 +583,9 @@ int main(int argc, char* argv[]) {
                 printf("  Frontier:       %10zu levels, max size %zu\n",
                        omp_levels, omp_max_frontier);
             }
+        } else if (verbose) {
+            printf("  %sOMP Stats:%s %zu levels, max frontier %zu, %zu labels processed\n",
+                   C_GRAY, C_RESET, omp_levels, omp_max_frontier, omp_labels);
         }
 
         // Show stealthiest from OMP front
@@ -569,10 +601,23 @@ int main(int argc, char* argv[]) {
     const ParetoFront& best_front = (!front.empty()) ? front :
                                     (!omp_front.empty()) ? omp_front : front;
     if (remediate && !best_front.empty()) {
-        ScopedTimer t("Remediation ranking");
-        rems = remediation_rank(graph, best_front, source, target);
-        double rem_ms = t.stop();
-        print_timing("Remediation ranking", rem_ms);
+        if (eval_remediate) {
+            ScopedTimer t("Counterfactual remediation");
+#ifdef SOPF_OPENMP_ENABLED
+            if (run_omp) {
+                rems = evaluate_remediations_omp(graph, best_front, source, target, 20, num_threads);
+                print_timing("Remediation eval (OpenMP)", t.stop());
+            } else
+#endif
+            {
+                rems = evaluate_remediations_serial(graph, best_front, source, target, 20);
+                print_timing("Remediation eval (serial)", t.stop());
+            }
+        } else {
+            ScopedTimer t("Remediation ranking");
+            rems = remediation_rank(graph, best_front, source, target);
+            print_timing("Remediation ranking", t.stop());
+        }
         print_remediations(rems);
     }
 
@@ -597,8 +642,9 @@ int main(int argc, char* argv[]) {
 
     // ── Write JSON output ───────────────────────────────────────────────
     if (!output_path.empty()) {
-        write_results_json(output_path, graph, bfs_path, dijk_path, front, rems,
-                           bfs_ms, dijk_ms, pareto_ms);
+        write_results_json(output_path, graph, bfs_path, dijk_path, best_front, rems,
+                           bfs_ms, dijk_ms, pareto_ms, omp_pareto_ms,
+                           num_threads, run_omp, serial_omp_match);
         printf("\n  %s✓ Results written to %s%s\n", C_GREEN, output_path.c_str(), C_RESET);
     }
 

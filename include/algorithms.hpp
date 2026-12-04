@@ -44,19 +44,53 @@ ParetoFront omp_pareto_search_with_stats(const CSRGraph& graph,
                                           size_t& frontier_levels_out,
                                           size_t& max_frontier_out);
 
+/// OpenMP parallel counterfactual remediation evaluation (Scope Pack Sec. 4.2).
+/// Evaluates candidate single-edge removals across OpenMP threads.
+std::vector<Remediation> evaluate_remediations_omp(
+    const CSRGraph& graph,
+    const ParetoFront& front,
+    NodeId source,
+    NodeId target,
+    int max_candidates = 20,
+    int num_threads = 0);
+
 #endif  // SOPF_OPENMP_ENABLED
 
 // ── Remediation ranking ─────────────────────────────────────────────────────
 
-/// Rank candidate edge removals by exposure eliminated per unit cost.
-/// Uses the Pareto front to identify which edges appear in the most
-/// low-risk paths — these are the highest-priority detection gaps.
+/// Rank candidate edge removals by exposure eliminated per unit cost
+/// (fast static heuristic over the Pareto front).
 std::vector<Remediation> remediation_rank(
     const CSRGraph& graph,
     const ParetoFront& front,
     NodeId source,
     NodeId target,
     int max_candidates = 20);
+
+/// Serial counterfactual remediation evaluation (Scope Pack Sec. 3.4).
+/// Removes each candidate edge appearing in `front` and re-evaluates
+/// reachability and minimum severity from `source` to `target`.
+std::vector<Remediation> evaluate_remediations_serial(
+    const CSRGraph& graph,
+    const ParetoFront& front,
+    NodeId source,
+    NodeId target,
+    int max_candidates = 20);
+
+/// Internal shared helpers for deterministic remediation scenario evaluation.
+struct RemediationCandidate {
+    NodeId   src;
+    NodeId   dst;
+    EdgeType type;
+    double   front_exposure;
+};
+
+std::vector<RemediationCandidate> collect_remediation_candidates(const ParetoFront& front);
+Remediation evaluate_single_remediation(const CSRGraph& graph,
+                                        const RemediationCandidate& cand,
+                                        NodeId source, NodeId target,
+                                        uint32_t base_hops, uint32_t base_sev);
+void sort_and_truncate_remediations(std::vector<Remediation>& results, int max_candidates);
 
 // ── Path utilities ──────────────────────────────────────────────────────────
 
@@ -72,5 +106,10 @@ void annotate_path(const CSRGraph& graph, AttackPath& path);
 
 /// Check whether a Pareto front is valid (no dominated solutions).
 bool validate_pareto_front(const ParetoFront& front);
+
+/// Independently verify that `path` is a valid walk from `source` to `target`
+/// in `graph` whose edge severities sum to `path.total_severity`.
+bool validate_path(const CSRGraph& graph, const AttackPath& path,
+                   NodeId source, NodeId target);
 
 }  // namespace sopf
