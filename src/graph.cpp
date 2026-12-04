@@ -50,6 +50,7 @@ bool CSRGraph::load_csv(const std::string& edges_csv_path,
             std::string line;
             std::getline(nf, line);  // Skip header
             while (std::getline(nf, line)) {
+                if (!line.empty() && line.back() == '\r') line.pop_back();
                 if (line.empty() || line[0] == '#') continue;
                 auto fields = split_csv_line(line);
                 if (fields.size() < 4) continue;
@@ -59,6 +60,25 @@ bool CSRGraph::load_csv(const std::string& edges_csv_path,
                 n.name = fields[1];
                 n.type = string_to_node_type(fields[2]);
                 n.tier = string_to_tier(fields[3]);
+
+                // Parse optional JSON attributes in column 5 (entry points, DA)
+                if (fields.size() > 4 && !fields[4].empty()) {
+                    const std::string& attrs = fields[4];
+                    size_t ep_pos = attrs.find("is_entry_point");
+                    if (ep_pos != std::string::npos) {
+                        size_t colon = attrs.find(':', ep_pos);
+                        if (colon != std::string::npos) {
+                            size_t val = colon + 1;
+                            while (val < attrs.size() &&
+                                   (attrs[val] == ' ' || attrs[val] == '\t')) {
+                                ++val;
+                            }
+                            if (attrs.compare(val, 4, "true") == 0) {
+                                n.is_entry_point = true;
+                            }
+                        }
+                    }
+                }
 
                 // Check for Domain Admin
                 if (n.name == "Domain Admins" || n.name == "DOMAIN_ADMIN_TARGET") {
@@ -399,30 +419,40 @@ void CSRGraph::print_stats() const {
 // ── Edge removal for remediation ────────────────────────────────────────────
 
 CSRGraph CSRGraph::remove_edge(NodeId src, NodeId dst, EdgeType type) const {
-    // Rebuild edge list without the target edge
-    std::vector<Edge> new_edges;
-    new_edges.reserve(num_edges_ - 1);
-
-    for (NodeId v = 0; v < num_nodes_; ++v) {
-        for (uint32_t i = out_begin(v); i < out_end(v); ++i) {
-            if (v == src && col_idx_[i] == dst && edge_types_[i] == type) {
-                continue;  // Skip this edge
-            }
-            Edge e;
-            e.src  = v;
-            e.dst  = col_idx_[i];
-            e.type = edge_types_[i];
-            e.severity = edge_severity_[i];
-            e.detection_coverage = edge_coverage_[i];
-            e.attack_technique_id = get_attack_technique_id(e.type);
-            new_edges.push_back(e);
-        }
-    }
-
     CSRGraph result;
+    result.num_nodes_ = num_nodes_;
     result.nodes_ = nodes_;
     result.name_to_id_ = name_to_id_;
-    result.build_csr(new_edges, num_nodes_);
+    result.row_ptr_.assign(num_nodes_ + 1, 0);
+
+    // Count matching edges to size target CSR buffers accurately
+    size_t removed = 0;
+    if (src < num_nodes_) {
+        for (uint32_t i = out_begin(src); i < out_end(src); ++i) {
+            if (col_idx_[i] == dst && edge_types_[i] == type) {
+                ++removed;
+            }
+        }
+    }
+    result.num_edges_ = num_edges_ - removed;
+    result.col_idx_.reserve(result.num_edges_);
+    result.edge_types_.reserve(result.num_edges_);
+    result.edge_severity_.reserve(result.num_edges_);
+    result.edge_coverage_.reserve(result.num_edges_);
+
+    for (NodeId v = 0; v < num_nodes_; ++v) {
+        result.row_ptr_[v] = static_cast<uint32_t>(result.col_idx_.size());
+        for (uint32_t i = out_begin(v); i < out_end(v); ++i) {
+            if (v == src && col_idx_[i] == dst && edge_types_[i] == type) {
+                continue;
+            }
+            result.col_idx_.push_back(col_idx_[i]);
+            result.edge_types_.push_back(edge_types_[i]);
+            result.edge_severity_.push_back(edge_severity_[i]);
+            result.edge_coverage_.push_back(edge_coverage_[i]);
+        }
+    }
+    result.row_ptr_[num_nodes_] = static_cast<uint32_t>(result.col_idx_.size());
     return result;
 }
 
