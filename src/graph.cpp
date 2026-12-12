@@ -456,4 +456,25 @@ CSRGraph CSRGraph::remove_edge(NodeId src, NodeId dst, EdgeType type) const {
     return result;
 }
 
+void CSRGraph::build_from_raw(size_t n_nodes,
+                              std::vector<uint32_t> row_ptr,
+                              std::vector<NodeId> col_idx,
+                              std::vector<EdgeType> edge_types,
+                              std::vector<uint8_t> edge_severity,
+                              std::vector<uint8_t> edge_coverage) {
+    num_nodes_     = n_nodes;
+    num_edges_     = col_idx.size();
+    row_ptr_       = std::move(row_ptr);
+    col_idx_       = std::move(col_idx);
+    edge_types_    = std::move(edge_types);
+    edge_severity_ = std::move(edge_severity);
+    edge_coverage_ = std::move(edge_coverage);
+    nodes_.resize(num_nodes_);
+    for (size_t i = 0; i < num_nodes_; ++i) {
+        nodes_[i].id   = static_cast<NodeId>(i);
+        nodes_[i].name = "node_" + std::to_string(i);
+    }
+    name_to_id_.clear();
+}
+
 }  // namespace sopf
