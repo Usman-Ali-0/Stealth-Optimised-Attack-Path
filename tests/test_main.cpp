@@ -24,6 +24,10 @@
 #include <omp.h>
 #endif
 
+#ifdef SOPF_MPI_ENABLED
+#include <mpi.h>
+#endif
+
 #define C_RESET  "\033[0m"
 #define C_GREEN  "\033[32m"
 #define C_RED    "\033[31m"
@@ -32,6 +36,8 @@
 
 static int tests_passed = 0;
 static int tests_failed = 0;
+static int g_mpi_rank   = 0;
+static int g_mpi_size   = 1;
 
 #define TEST(name) \
     static void test_##name(); \
@@ -41,17 +47,35 @@ static int tests_failed = 0;
     static void test_##name()
 
 static void run_test(const char* name, void (*func)()) {
-    printf("  %-50s ", name);
-    fflush(stdout);
+    if (g_mpi_rank == 0) {
+        printf("  %-50s ", name);
+        fflush(stdout);
+    }
+    int local_err = 0;
+    std::string err_msg;
     try {
         func();
-        printf(C_GREEN "PASS" C_RESET "\n");
-        tests_passed++;
     } catch (const std::exception& e) {
-        printf(C_RED "FAIL: %s" C_RESET "\n", e.what());
-        tests_failed++;
+        local_err = 1;
+        err_msg = e.what();
     } catch (...) {
-        printf(C_RED "FAIL: unknown exception" C_RESET "\n");
+        local_err = 1;
+        err_msg = "unknown exception";
+    }
+#ifdef SOPF_MPI_ENABLED
+    int global_err = 0;
+    MPI_Allreduce(&local_err, &global_err, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#else
+    int global_err = local_err;
+#endif
+    if (global_err == 0) {
+        if (g_mpi_rank == 0) printf(C_GREEN "PASS" C_RESET "\n");
+        tests_passed++;
+    } else {
+        if (g_mpi_rank == 0) {
+            printf(C_RED "FAIL: %s" C_RESET "\n",
+                   err_msg.empty() ? "failed on remote rank" : err_msg.c_str());
+        }
         tests_failed++;
     }
 }
@@ -88,10 +112,8 @@ using namespace sopf;
 //         8=SvcAcct(T1), 9=DomainAdmins(Group,T0)
 
 static std::string create_test_graph_dir() {
-    const char* dir = "/tmp/sopf_test_graph";
-    std::string cmd = "mkdir -p ";
-    cmd += dir;
-    system(cmd.c_str());
+    static const std::string dir = "/tmp/sopf_test_graph_r" + std::to_string(g_mpi_rank);
+    std::filesystem::create_directories(dir);
 
     // Write nodes.csv
     {
@@ -347,10 +369,22 @@ static void verify_front_semantics(const CSRGraph& graph, const ParetoFront& fro
 // Main test runner
 // ══════════════════════════════════════════════════════════════════════════
 
-int main() {
-    printf(C_BOLD "\n══════════════════════════════════════════════════════════\n");
-    printf("  SOPF Test Suite\n");
-    printf("══════════════════════════════════════════════════════════\n\n" C_RESET);
+int main(int argc, char* argv[]) {
+#ifdef SOPF_MPI_ENABLED
+    int mpi_prov = 0;
+    MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &mpi_prov);
+    MPI_Comm_rank(MPI_COMM_WORLD, &g_mpi_rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &g_mpi_size);
+#else
+    (void)argc;
+    (void)argv;
+#endif
+
+    if (g_mpi_rank == 0) {
+        printf(C_BOLD "\n══════════════════════════════════════════════════════════\n");
+        printf("  SOPF Test Suite (MPI ranks: %d)\n", g_mpi_size);
+        printf("══════════════════════════════════════════════════════════\n\n" C_RESET);
+    }
 
     run_test("label_dominance", test_label_dominance);
     run_test("edge_type_strings", test_edge_type_strings);
@@ -370,7 +404,7 @@ int main() {
     run_test("node_finder", test_node_finder);
 
 #ifdef SOPF_OPENMP_ENABLED
-    printf(C_BOLD "\n── OpenMP Parallel Tests ──\n\n" C_RESET);
+    if (g_mpi_rank == 0) printf(C_BOLD "\n── OpenMP Parallel Tests ──\n\n" C_RESET);
 
     // Test: OMP Pareto produces valid Pareto front
     run_test("omp_pareto_valid", []() {
@@ -511,7 +545,9 @@ int main() {
     //   Path D (4 hops): 0 -> 4 -> 2 -> 3 -> 5 (Contains 1*4)       => dominated by (3,3)
     //   Path E (2 hops dominated): 0 -> 4 -> 5 (WriteDACL 5 + 1=6)  => dominated by (1,5) & (2,4)
     run_test("omp_exact_analytical_front", []() {
-        const char* dir = "/tmp/sopf_analytical_test";
+        if (g_mpi_rank != 0) return;
+        const std::string dir_str = "/tmp/sopf_analytical_test_r" + std::to_string(g_mpi_rank);
+        const char* dir = dir_str.c_str();
         std::filesystem::create_directories(dir);
         {
             std::ofstream nf(std::string(dir) + "/nodes.csv");
@@ -567,6 +603,7 @@ int main() {
 
     // Test: cyclic graph with self-loops and multi-edges
     run_test("omp_cyclic_selfloop_multiedge", []() {
+        if (g_mpi_rank != 0) return;
         const char* dir = "/tmp/sopf_cyclic_test";
         std::filesystem::create_directories(dir);
         {
@@ -612,6 +649,7 @@ int main() {
 
     // Test: 10 randomized graphs comparing serial vs OpenMP (1,2,4,8 threads)
     run_test("omp_random_graphs_parity", []() {
+        if (g_mpi_rank != 0) return;
         const char* dir = "/tmp/sopf_rand_test";
         std::filesystem::create_directories(dir);
         const EdgeType ets[] = {
@@ -719,13 +757,250 @@ int main() {
     });
 #endif
 
-    printf(C_BOLD "\n──────────────────────────────────────────────────────────\n");
-    printf("  Results: " C_GREEN "%d passed" C_RESET C_BOLD ", ", tests_passed);
-    if (tests_failed > 0)
-        printf(C_RED "%d failed" C_RESET, tests_failed);
-    else
-        printf(C_GREEN "0 failed" C_RESET);
-    printf(C_BOLD "\n──────────────────────────────────────────────────────────\n\n" C_RESET);
+#ifdef SOPF_MPI_ENABLED
+    if (g_mpi_rank == 0) printf(C_BOLD "\n── MPI + Hybrid Parallel Tests (%d ranks) ──\n\n" C_RESET, g_mpi_size);
+
+    // Helper: collective parity check comparing serial on rank 0 against MPI on all ranks
+    run_test("mpi_matches_serial_hash", []() {
+        CSRGraph graph;
+        if (g_mpi_rank == 0) {
+            std::string dir = create_test_graph_dir();
+            ASSERT_TRUE(graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv"));
+        }
+        MpiParetoStats stats;
+        ParetoFront mpi_f = mpi_pareto_search(graph, 0, 9, PartitionStrategy::Hash, 1,
+                                              MPI_COMM_WORLD, &stats);
+        if (g_mpi_rank == 0) {
+            verify_front_semantics(graph, mpi_f, 0, 9);
+            ParetoFront ser = serial_pareto_search(graph, 0, 9);
+            ASSERT_EQ(ser.size(), mpi_f.size());
+            for (size_t i = 0; i < ser.size(); ++i) {
+                ASSERT_EQ(ser.paths[i].total_hops, mpi_f.paths[i].total_hops);
+                ASSERT_EQ(ser.paths[i].total_severity, mpi_f.paths[i].total_severity);
+            }
+        } else {
+            // Non-root ranks still receive full ParetoFront
+            ASSERT_TRUE(!mpi_f.empty());
+        }
+    });
+
+    run_test("mpi_matches_serial_range", []() {
+        CSRGraph graph;
+        if (g_mpi_rank == 0) {
+            std::string dir = create_test_graph_dir();
+            ASSERT_TRUE(graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv"));
+        }
+        MpiParetoStats stats;
+        ParetoFront mpi_f = mpi_pareto_search(graph, 0, 9, PartitionStrategy::Range, 1,
+                                              MPI_COMM_WORLD, &stats);
+        if (g_mpi_rank == 0) {
+            ParetoFront ser = serial_pareto_search(graph, 0, 9);
+            verify_front_semantics(graph, mpi_f, 0, 9);
+            ASSERT_EQ(ser.size(), mpi_f.size());
+            for (size_t i = 0; i < ser.size(); ++i) {
+                ASSERT_EQ(ser.paths[i].total_hops, mpi_f.paths[i].total_hops);
+                ASSERT_EQ(ser.paths[i].total_severity, mpi_f.paths[i].total_severity);
+            }
+        }
+    });
+
+    run_test("mpi_matches_serial_locality", []() {
+        CSRGraph graph;
+        if (g_mpi_rank == 0) {
+            std::string dir = create_test_graph_dir();
+            ASSERT_TRUE(graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv"));
+        }
+        MpiParetoStats stats;
+        ParetoFront mpi_f = mpi_pareto_search(graph, 0, 9, PartitionStrategy::Locality, 1,
+                                              MPI_COMM_WORLD, &stats);
+        if (g_mpi_rank == 0) {
+            ParetoFront ser = serial_pareto_search(graph, 0, 9);
+            verify_front_semantics(graph, mpi_f, 0, 9);
+            ASSERT_EQ(ser.size(), mpi_f.size());
+            for (size_t i = 0; i < ser.size(); ++i) {
+                ASSERT_EQ(ser.paths[i].total_hops, mpi_f.paths[i].total_hops);
+                ASSERT_EQ(ser.paths[i].total_severity, mpi_f.paths[i].total_severity);
+            }
+        }
+    });
+
+    run_test("mpi_unreachable_and_self", []() {
+        CSRGraph graph;
+        if (g_mpi_rank == 0) {
+            std::string dir = create_test_graph_dir();
+            ASSERT_TRUE(graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv"));
+        }
+        ParetoFront empty_f = mpi_pareto_search(graph, 9, 0, PartitionStrategy::Hash, 1);
+        ASSERT_TRUE(empty_f.empty());
+
+        ParetoFront self_f = mpi_pareto_search(graph, 5, 5, PartitionStrategy::Hash, 1);
+        ASSERT_EQ(self_f.size(), 1u);
+        ASSERT_EQ(self_f.paths[0].total_hops, 0u);
+        ASSERT_EQ(self_f.paths[0].total_severity, 0u);
+    });
+
+    run_test("mpi_hybrid_cyclic_multiedge_2t", []() {
+        CSRGraph graph;
+        if (g_mpi_rank == 0) {
+            const char* dir = "/tmp/sopf_cyclic_test";
+            ASSERT_TRUE(graph.load_csv(std::string(dir) + "/edges.csv",
+                                       std::string(dir) + "/nodes.csv"));
+        }
+        ParetoFront mpi_h = mpi_pareto_search(graph, 0, 5, PartitionStrategy::Locality, 2);
+        if (g_mpi_rank == 0) {
+            ParetoFront ser = serial_pareto_search(graph, 0, 5);
+            verify_front_semantics(graph, mpi_h, 0, 5);
+            ASSERT_EQ(ser.size(), mpi_h.size());
+            for (size_t i = 0; i < ser.size(); ++i) {
+                ASSERT_EQ(ser.paths[i].total_hops, mpi_h.paths[i].total_hops);
+                ASSERT_EQ(ser.paths[i].total_severity, mpi_h.paths[i].total_severity);
+            }
+        }
+    });
+
+    run_test("mpi_hybrid_random_graphs_parity", []() {
+        const EdgeType ets[] = {
+            EdgeType::MemberOf, EdgeType::CanRDP, EdgeType::HasSession,
+            EdgeType::AdminTo, EdgeType::GenericAll
+        };
+        for (int g = 0; g < 6; ++g) {
+            CSRGraph graph;
+            const int n_nodes = 60;
+            if (g_mpi_rank == 0) {
+                const char* dir = "/tmp/sopf_mpi_rand_test";
+                std::filesystem::create_directories(dir);
+                std::mt19937 rng(5000u + static_cast<unsigned>(g));
+                {
+                    std::ofstream nf(std::string(dir) + "/nodes.csv");
+                    nf << "node_id,name,type,tier,attributes_json\n";
+                    for (int i = 0; i < n_nodes; ++i) {
+                        nf << i << "," << (i == n_nodes - 1 ? "Domain Admins" : "n" + std::to_string(i))
+                           << ",User,2,{}\n";
+                    }
+                }
+                {
+                    std::ofstream ef(std::string(dir) + "/edges.csv");
+                    ef << "src_id,dst_id,src_name,dst_name,src_type,dst_type,"
+                          "edge_type,severity,detection_coverage,attack_technique,src_tier,dst_tier\n";
+                    for (int e = 0; e < 260; ++e) {
+                        int u = static_cast<int>(rng() % n_nodes);
+                        int v = static_cast<int>(rng() % n_nodes);
+                        EdgeType et = ets[rng() % 5];
+                        ef << u << "," << v << ",n" << u << ",n" << v << ",User,User,"
+                           << edge_type_to_string(et) << ","
+                           << static_cast<int>(get_default_severity(et)) << ","
+                           << static_cast<int>(get_default_detection_coverage(et))
+                           << "," << get_attack_technique_id(et) << ",2,2\n";
+                    }
+                    ef << "0,10,n0,n10,User,User,GenericAll,5,2,T1222.001,2,1\n";
+                    ef << "10," << (n_nodes - 1) << ",n10,Domain Admins,User,User,GenericAll,5,2,T1222.001,1,0\n";
+                }
+                ASSERT_TRUE(graph.load_csv(std::string(dir) + "/edges.csv",
+                                           std::string(dir) + "/nodes.csv"));
+            }
+            PartitionStrategy ps = (g % 3 == 0) ? PartitionStrategy::Hash
+                                 : (g % 3 == 1) ? PartitionStrategy::Range
+                                                : PartitionStrategy::Locality;
+            ParetoFront mpi_f = mpi_pareto_search(graph, 0, n_nodes - 1, ps, 2);
+            if (g_mpi_rank == 0) {
+                ParetoFront ser = serial_pareto_search(graph, 0, n_nodes - 1);
+                verify_front_semantics(graph, mpi_f, 0, n_nodes - 1);
+                ASSERT_EQ(ser.size(), mpi_f.size());
+                for (size_t i = 0; i < ser.size(); ++i) {
+                    ASSERT_EQ(ser.paths[i].total_hops, mpi_f.paths[i].total_hops);
+                    ASSERT_EQ(ser.paths[i].total_severity, mpi_f.paths[i].total_severity);
+                }
+            }
+        }
+    });
+
+    run_test("mpi_remediation_static_dynamic_parity", []() {
+        CSRGraph graph;
+        if (g_mpi_rank == 0) {
+            std::string dir = create_test_graph_dir();
+            ASSERT_TRUE(graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv"));
+        }
+        ParetoFront mpi_f = mpi_pareto_search(graph, 0, 9, PartitionStrategy::Hash, 2);
+        MpiRemediationStats st_stat, st_dyn;
+        auto rem_stat = evaluate_remediations_mpi(
+            g_mpi_rank == 0 ? &graph : nullptr, mpi_f, 0, 9, false, 20, 2, MPI_COMM_WORLD, &st_stat);
+        auto rem_dyn = evaluate_remediations_mpi(
+            g_mpi_rank == 0 ? &graph : nullptr, mpi_f, 0, 9, true, 20, 2, MPI_COMM_WORLD, &st_dyn);
+        ASSERT_EQ(rem_stat.size(), rem_dyn.size());
+        if (g_mpi_rank == 0) {
+            auto rem_ser = evaluate_remediations_serial(graph, mpi_f, 0, 9, 20);
+            ASSERT_EQ(rem_ser.size(), rem_stat.size());
+            for (size_t i = 0; i < rem_ser.size(); ++i) {
+                ASSERT_EQ(rem_ser[i].edge_src, rem_stat[i].edge_src);
+                ASSERT_EQ(rem_ser[i].edge_dst, rem_stat[i].edge_dst);
+                ASSERT_EQ(rem_ser[i].priority_score, rem_stat[i].priority_score);
+                ASSERT_EQ(rem_ser[i].edge_src, rem_dyn[i].edge_src);
+                ASSERT_EQ(rem_ser[i].edge_dst, rem_dyn[i].edge_dst);
+                ASSERT_EQ(rem_ser[i].priority_score, rem_dyn[i].priority_score);
+            }
+        }
+    });
+
+    run_test("mpi_generated_datasets_parity", []() {
+        for (const char* ds : {"tiny", "small"}) {
+            CSRGraph graph;
+            std::vector<NodeId> eps;
+            NodeId dst = 0;
+            int has_data = 0;
+            if (g_mpi_rank == 0) {
+                std::string base = std::string("../data/") + ds;
+                if (!std::filesystem::exists(base + "/edges.csv")) base = std::string("data/") + ds;
+                if (std::filesystem::exists(base + "/edges.csv")) {
+                    ASSERT_TRUE(graph.load_csv(base + "/edges.csv", base + "/nodes.csv"));
+                    eps = graph.find_entry_points();
+                    auto targets = graph.find_domain_admin_targets();
+                    ASSERT_TRUE(!eps.empty());
+                    ASSERT_TRUE(!targets.empty());
+                    dst = targets[0];
+                    has_data = 1;
+                }
+            }
+            MPI_Bcast(&has_data, 1, MPI_INT, 0, MPI_COMM_WORLD);
+            if (!has_data) continue;
+            MPI_Bcast(&dst, 1, MPI_UINT32_T, 0, MPI_COMM_WORLD);
+
+            LocalCSRPartition part = mpi_scatter_partition(
+                g_mpi_rank == 0 ? &graph : nullptr, PartitionStrategy::Locality, MPI_COMM_WORLD);
+
+            uint32_t count = (g_mpi_rank == 0) ? static_cast<uint32_t>(std::min<size_t>(eps.size(), 3)) : 0;
+            MPI_Bcast(&count, 1, MPI_UINT32_T, 0, MPI_COMM_WORLD);
+            for (uint32_t k = 0; k < count; ++k) {
+                NodeId src = (g_mpi_rank == 0) ? eps[k] : 0;
+                MPI_Bcast(&src, 1, MPI_UINT32_T, 0, MPI_COMM_WORLD);
+                ParetoFront mpi_f = mpi_pareto_search_local(
+                    part, g_mpi_rank == 0 ? &graph : nullptr, src, dst, 2);
+                if (g_mpi_rank == 0) {
+                    ParetoFront ser = serial_pareto_search(graph, src, dst);
+                    verify_front_semantics(graph, mpi_f, src, dst);
+                    ASSERT_EQ(ser.size(), mpi_f.size());
+                    for (size_t i = 0; i < ser.size(); ++i) {
+                        ASSERT_EQ(ser.paths[i].total_hops, mpi_f.paths[i].total_hops);
+                        ASSERT_EQ(ser.paths[i].total_severity, mpi_f.paths[i].total_severity);
+                    }
+                }
+            }
+        }
+    });
+#endif
+
+    if (g_mpi_rank == 0) {
+        printf(C_BOLD "\n──────────────────────────────────────────────────────────\n");
+        printf("  Results: " C_GREEN "%d passed" C_RESET C_BOLD ", ", tests_passed);
+        if (tests_failed > 0)
+            printf(C_RED "%d failed" C_RESET, tests_failed);
+        else
+            printf(C_GREEN "0 failed" C_RESET);
+        printf(C_BOLD "\n──────────────────────────────────────────────────────────\n\n" C_RESET);
+    }
+
+#ifdef SOPF_MPI_ENABLED
+    MPI_Finalize();
+#endif
 
     return tests_failed > 0 ? 1 : 0;
 }

@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <cstdio>
 #include <functional>
 #include <limits>
@@ -26,6 +27,24 @@
 #include <vector>
 
 namespace sopf {
+
+const char* partition_strategy_to_string(PartitionStrategy s) {
+    switch (s) {
+        case PartitionStrategy::Hash:     return "hash";
+        case PartitionStrategy::Range:    return "range";
+        case PartitionStrategy::Locality: return "locality";
+        default:                          return "hash";
+    }
+}
+
+PartitionStrategy string_to_partition_strategy(const std::string& s) {
+    std::string low = s;
+    std::transform(low.begin(), low.end(), low.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (low == "range")    return PartitionStrategy::Range;
+    if (low == "locality" || low == "graph" || low == "ldg") return PartitionStrategy::Locality;
+    return PartitionStrategy::Hash;
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // 1. BFS Shortest Path (hop-count only)

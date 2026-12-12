@@ -36,24 +36,6 @@
 
 namespace sopf {
 
-// ── Cache-line-padded spinlock (eliminates false sharing) ───────────────────
-
-struct alignas(64) PaddedSpinlock {
-    std::atomic_flag flag_ = ATOMIC_FLAG_INIT;
-
-    void lock() noexcept {
-        while (flag_.test_and_set(std::memory_order_acquire)) {
-#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
-            __builtin_ia32_pause();
-#endif
-        }
-    }
-
-    void unlock() noexcept {
-        flag_.clear(std::memory_order_release);
-    }
-};
-
 static constexpr size_t LOCK_STRIPE_COUNT = 16384;  // 16384 * 64B = 1 MiB
 static constexpr size_t LOCK_STRIPE_MASK  = LOCK_STRIPE_COUNT - 1;
 

@@ -19,6 +19,7 @@ set(SOPF_SOURCES
     src/graph.cpp
     src/algorithms.cpp
     src/algorithms_omp.cpp
+    src/algorithms_mpi.cpp
     src/timer.cpp
 )
 
@@ -58,6 +59,12 @@ if(SOPF_BUILD_TESTS)
     add_executable(sopf_tests tests/test_main.cpp)
     target_link_libraries(sopf_tests sopf_lib)
     add_test(NAME sopf_tests COMMAND sopf_tests)
+    if(MPI_CXX_FOUND AND SOPF_ENABLE_MPI AND MPIEXEC_EXECUTABLE)
+        add_test(NAME sopf_mpi_2r
+                 COMMAND ${MPIEXEC_EXECUTABLE} --oversubscribe ${MPIEXEC_NUMPROC_FLAG} 2 $<TARGET_FILE:sopf_tests>)
+        add_test(NAME sopf_mpi_4r
+                 COMMAND ${MPIEXEC_EXECUTABLE} --oversubscribe ${MPIEXEC_NUMPROC_FLAG} 4 $<TARGET_FILE:sopf_tests>)
+    endif()
 endif()
 
 # ── Benchmark executable ────────────────────────────────────────────────
