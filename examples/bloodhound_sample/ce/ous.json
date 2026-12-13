@@ -1,0 +1,28 @@
+{
+  "data": [
+    {
+      "ObjectIdentifier": "OU-SYNTHCORP-WORKSTATIONS",
+      "Properties": {
+        "name": "WORKSTATIONS@SYNTHCORP.LOCAL",
+        "objectid": "OU-SYNTHCORP-WORKSTATIONS",
+        "type": "OU"
+      },
+      "ChildObjects": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1203"
+        }
+      ],
+      "Links": [
+        {
+          "GUID": "GPO-SYNTHCORP-BASELINE"
+        }
+      ],
+      "Aces": []
+    }
+  ],
+  "meta": {
+    "type": "ous",
+    "count": 1,
+    "version": 5
+  }
+}

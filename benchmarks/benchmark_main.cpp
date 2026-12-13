@@ -22,13 +22,17 @@
 #include "types.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <map>
+#include <set>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #ifdef SOPF_OPENMP_ENABLED
@@ -137,6 +141,158 @@ static std::string getenv_or(const char* name, const char* fallback) {
     return (val && *val) ? std::string(val) : std::string(fallback);
 }
 
+using EdgeKey = std::tuple<NodeId, NodeId, uint8_t>;
+
+static EdgeKey rem_key(const Remediation& r) {
+    return std::make_tuple(r.edge_src, r.edge_dst, static_cast<uint8_t>(r.edge_type));
+}
+
+static std::map<EdgeKey, double> build_fractional_ranks(
+    const std::vector<Remediation>& rems,
+    const std::vector<EdgeKey>& universe) {
+    std::map<EdgeKey, size_t> pos;
+    for (size_t i = 0; i < rems.size(); ++i) pos[rem_key(rems[i])] = i;
+
+    std::vector<double> scores;
+    scores.reserve(universe.size());
+    for (const auto& k : universe) {
+        auto it = pos.find(k);
+        scores.push_back(it != pos.end() ? rems[it->second].priority_score : -1.0);
+    }
+
+    std::vector<size_t> order(universe.size());
+    for (size_t i = 0; i < universe.size(); ++i) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        return scores[a] > scores[b];
+    });
+
+    std::vector<double> ranks(universe.size(), 0.0);
+    for (size_t i = 0; i < order.size();) {
+        size_t j = i + 1;
+        while (j < order.size() && std::abs(scores[order[j]] - scores[order[i]]) < 1e-9) ++j;
+        double avg_rank = 0.5 * (static_cast<double>(i + 1) + static_cast<double>(j));
+        for (size_t k = i; k < j; ++k) ranks[order[k]] = avg_rank;
+        i = j;
+    }
+
+    std::map<EdgeKey, double> out;
+    for (size_t i = 0; i < universe.size(); ++i) out[universe[i]] = ranks[i];
+    return out;
+}
+
+static double jaccard_top_k(const std::vector<Remediation>& a,
+                            const std::vector<Remediation>& b,
+                            size_t k) {
+    std::set<EdgeKey> sa, sb;
+    for (size_t i = 0; i < std::min(k, a.size()); ++i) sa.insert(rem_key(a[i]));
+    for (size_t i = 0; i < std::min(k, b.size()); ++i) sb.insert(rem_key(b[i]));
+    if (sa.empty() && sb.empty()) return 1.0;
+    size_t inter = 0;
+    for (const auto& x : sa) {
+        if (sb.count(x)) ++inter;
+    }
+    size_t uni = sa.size() + sb.size() - inter;
+    return uni > 0 ? static_cast<double>(inter) / static_cast<double>(uni) : 1.0;
+}
+
+static double spearman_with_ties(const std::vector<Remediation>& base,
+                                 const std::vector<Remediation>& alt) {
+    std::set<EdgeKey> u_set;
+    for (const auto& r : base) u_set.insert(rem_key(r));
+    for (const auto& r : alt) u_set.insert(rem_key(r));
+    if (u_set.size() < 2) {
+        return (!base.empty() && !alt.empty() && rem_key(base[0]) == rem_key(alt[0])) ? 1.0 : 0.0;
+    }
+    std::vector<EdgeKey> universe(u_set.begin(), u_set.end());
+    auto rb = build_fractional_ranks(base, universe);
+    auto ra = build_fractional_ranks(alt, universe);
+
+    double mb = 0.0, ma = 0.0;
+    for (const auto& k : universe) { mb += rb[k]; ma += ra[k]; }
+    mb /= universe.size();
+    ma /= universe.size();
+
+    double num = 0.0, db = 0.0, da = 0.0;
+    for (const auto& k : universe) {
+        double xb = rb[k] - mb;
+        double xa = ra[k] - ma;
+        num += xb * xa;
+        db += xb * xb;
+        da += xa * xa;
+    }
+    if (db <= 1e-12 && da <= 1e-12) return 1.0;
+    if (db <= 1e-12 || da <= 1e-12) return 0.0;
+    return num / std::sqrt(db * da);
+}
+
+static void run_weight_sensitivity(const CSRGraph& orig_graph,
+                                   const std::string& dataset,
+                                   NodeId source, NodeId target,
+                                   int omp_threads,
+                                   std::ofstream& sens_csv) {
+    static const WeightProfile profiles[] = {
+        WeightProfile::Default, WeightProfile::Conservative,
+        WeightProfile::Aggressive, WeightProfile::Flat
+    };
+
+    printf("\n  ── Weight-Sensitivity Analysis (%s, src=%u → dst=%u) ──\n",
+           dataset.c_str(), source, target);
+
+    std::vector<Remediation> base_rems;
+    for (WeightProfile prof : profiles) {
+        CSRGraph g = orig_graph;
+        g.apply_weight_profile(prof);
+
+#ifdef SOPF_OPENMP_ENABLED
+        ParetoFront front = omp_pareto_search(g, source, target, omp_threads);
+        std::vector<Remediation> rems = evaluate_remediations_omp(g, front, source, target, 50, omp_threads);
+#else
+        (void)omp_threads;
+        ParetoFront front = serial_pareto_search(g, source, target);
+        std::vector<Remediation> rems = evaluate_remediations_serial(g, front, source, target, 50);
+#endif
+
+        if (prof == WeightProfile::Default) base_rems = rems;
+
+        uint32_t sh_hops = front.empty() ? 0 : front.paths.front().total_hops;
+        uint32_t sh_sev  = front.empty() ? 0 : front.paths.front().total_severity;
+        uint32_t st_hops = front.empty() ? 0 : front.paths.back().total_hops;
+        uint32_t st_sev  = front.empty() ? 0 : front.paths.back().total_severity;
+        double red_pct = (sh_sev > 0) ? 100.0 * (1.0 - static_cast<double>(st_sev) / sh_sev) : 0.0;
+
+        std::string top1_edge = rems.empty() ? "none" : rems[0].description;
+        double top1_prio = rems.empty() ? 0.0 : rems[0].priority_score;
+        bool top1_match = (!base_rems.empty() && !rems.empty() &&
+                           rem_key(base_rems[0]) == rem_key(rems[0]));
+        double j5  = jaccard_top_k(base_rems, rems, 5);
+        double j10 = jaccard_top_k(base_rems, rems, 10);
+        double rho = spearman_with_ties(base_rems, rems);
+
+        std::string f_str;
+        for (size_t i = 0; i < front.paths.size(); ++i) {
+            if (i > 0) f_str += ";";
+            f_str += "(" + std::to_string(front.paths[i].total_hops) + ":" +
+                     std::to_string(front.paths[i].total_severity) + ")";
+        }
+
+        printf("    %-12s  front=%zu  (%u,%u)->(%u,%u) [-%4.1f%%]  cands=%2zu  top1=%s (%.2f)%s  J5=%.2f  J10=%.2f  rho=%.3f\n",
+               weight_profile_to_string(prof), front.size(),
+               sh_hops, sh_sev, st_hops, st_sev, red_pct,
+               rems.size(), top1_edge.c_str(), top1_prio,
+               top1_match ? " [MATCH]" : " [SHIFT]", j5, j10, rho);
+
+        if (sens_csv.is_open()) {
+            sens_csv << dataset << "," << orig_graph.num_nodes() << "," << orig_graph.num_edges()
+                     << "," << source << "," << target << "," << weight_profile_to_string(prof)
+                     << "," << front.size() << "," << sh_hops << "," << sh_sev
+                     << "," << st_hops << "," << st_sev << "," << red_pct
+                     << "," << rems.size() << ",\"" << top1_edge << "\"," << top1_prio
+                     << "," << (top1_match ? 1 : 0) << "," << j5 << "," << j10 << "," << rho
+                     << ",\"" << f_str << "\"\n";
+        }
+    }
+}
+
 int main(int argc, char* argv[]) {
     int mpi_rank = 0;
     int mpi_size = 1;
@@ -152,22 +308,31 @@ int main(int argc, char* argv[]) {
     std::string partitions_str = "hash";
     std::string output_csv;
     std::string samples_csv;
+    std::string sens_csv_path;
+    std::string source_override;
     std::string single_algo = "all";  // all | bfs | dijkstra | serial | omp | mpi
     int single_threads = 1;
     int num_runs = 5;
     bool bench_remediation = false;
+    bool bench_sensitivity = false;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--data-dir") == 0 && i + 1 < argc) data_dir = argv[++i];
         else if (strcmp(argv[i], "--sizes") == 0 && i + 1 < argc) sizes_str = argv[++i];
         else if (strcmp(argv[i], "--threads") == 0 && i + 1 < argc) threads_str = argv[++i];
         else if (strcmp(argv[i], "--partition") == 0 && i + 1 < argc) partitions_str = argv[++i];
+        else if (strcmp(argv[i], "--source") == 0 && i + 1 < argc) source_override = argv[++i];
         else if (strcmp(argv[i], "--runs") == 0 && i + 1 < argc) num_runs = std::stoi(argv[++i]);
         else if (strcmp(argv[i], "--output") == 0 && i + 1 < argc) output_csv = argv[++i];
         else if (strcmp(argv[i], "--samples-output") == 0 && i + 1 < argc) samples_csv = argv[++i];
+        else if (strcmp(argv[i], "--sensitivity-output") == 0 && i + 1 < argc) {
+            sens_csv_path = argv[++i];
+            bench_sensitivity = true;
+        }
         else if (strcmp(argv[i], "--single-algo") == 0 && i + 1 < argc) single_algo = argv[++i];
         else if (strcmp(argv[i], "--single-threads") == 0 && i + 1 < argc) single_threads = std::stoi(argv[++i]);
         else if (strcmp(argv[i], "--bench-remediation") == 0) bench_remediation = true;
+        else if (strcmp(argv[i], "--bench-sensitivity") == 0) bench_sensitivity = true;
     }
 
     auto sizes = split_comma(sizes_str);
@@ -207,6 +372,14 @@ int main(int argc, char* argv[]) {
         samples_out << "dataset,source,target,algorithm,partition,ranks,threads,run_idx,time_ms,current_rss_kb\n";
     }
 
+    std::ofstream sens_out;
+    if (mpi_rank == 0 && !sens_csv_path.empty()) {
+        sens_out.open(sens_csv_path);
+        sens_out << "dataset,nodes,edges,source,target,profile,pareto_size,shortest_hops,shortest_sev,"
+                    "stealthiest_hops,stealthiest_sev,sev_reduction_pct,num_candidates,top1_edge,"
+                    "top1_priority,top1_match,top5_jaccard,top10_jaccard,spearman_rho,front_summary\n";
+    }
+
     auto write_samples = [&](const std::string& ds, NodeId src, NodeId dst,
                              const std::string& algo, const std::string& part_name,
                              int ranks, int threads, const std::vector<double>& times) {
@@ -243,7 +416,8 @@ int main(int argc, char* argv[]) {
             } else {
                 rss_load_kb = current_rss_kb();
                 auto targets = graph.find_domain_admin_targets();
-                source = pick_default_source(graph);
+                source = source_override.empty() ? pick_default_source(graph)
+                                                 : static_cast<NodeId>(std::stoul(source_override));
                 target = targets.empty() ? 0 : targets[0];
                 global_nodes = graph.num_nodes();
                 global_edges = graph.num_edges();
@@ -549,6 +723,10 @@ int main(int argc, char* argv[]) {
         size_t final_max_rss = 0, final_sum_rss = 0;
         collect_peak_rss(final_max_rss, final_sum_rss);
         if (mpi_rank == 0) {
+            if (bench_sensitivity) {
+                int sens_threads = thread_counts.empty() ? 4 : thread_counts.back();
+                run_weight_sensitivity(graph, size, source, target, sens_threads, sens_out);
+            }
             printf("  Peak RSS: max rank = %zu KB, sum across %d ranks = %zu KB\n\n",
                    final_max_rss, mpi_size, final_sum_rss);
         }
@@ -557,6 +735,7 @@ int main(int argc, char* argv[]) {
     if (mpi_rank == 0) {
         if (!output_csv.empty()) printf(C_GREEN "Summary CSV written to %s" C_RESET "\n", output_csv.c_str());
         if (!samples_csv.empty()) printf(C_GREEN "Sample CSV written to %s" C_RESET "\n", samples_csv.c_str());
+        if (!sens_csv_path.empty()) printf(C_GREEN "Sensitivity CSV written to %s" C_RESET "\n", sens_csv_path.c_str());
         printf(all_correct ? (C_BOLD C_GREEN "\nBenchmarks complete (ALL CHECKS PASS).\n\n" C_RESET)
                            : (C_BOLD C_RED "\nBenchmarks failed due to correctness mismatch!\n\n" C_RESET));
     }

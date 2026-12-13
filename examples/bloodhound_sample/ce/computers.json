@@ -1,0 +1,329 @@
+{
+  "data": [
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1201",
+      "Properties": {
+        "name": "DC01.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1201",
+        "type": "Computer",
+        "isdc": true,
+        "operatingsystem": "Windows Server 2022 Datacenter"
+      },
+      "LocalAdmins": [],
+      "RemoteDesktopUsers": [],
+      "Sessions": [],
+      "Aces": [
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-512",
+          "PrincipalType": "Group",
+          "RightName": "DCSync",
+          "IsInherited": false
+        }
+      ]
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1202",
+      "Properties": {
+        "name": "JUMPBOX01.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1202",
+        "type": "Computer",
+        "operatingsystem": "Windows Server 2019 Standard"
+      },
+      "LocalAdmins": [],
+      "RemoteDesktopUsers": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1001",
+          "MemberType": "User"
+        }
+      ],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1003",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1202"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1203",
+      "Properties": {
+        "name": "WS_DEV04.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1203",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [],
+      "RemoteDesktopUsers": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1001",
+          "MemberType": "User"
+        }
+      ],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1004",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1203"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1204",
+      "Properties": {
+        "name": "SQL01.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1204",
+        "type": "Computer",
+        "operatingsystem": "Windows Server 2019 Standard"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1003",
+          "MemberType": "User"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1006",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1204"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1205",
+      "Properties": {
+        "name": "FILES01.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1205",
+        "type": "Computer",
+        "operatingsystem": "Windows Server 2022 Standard"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1002",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1205"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1206",
+      "Properties": {
+        "name": "WS_206.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1206",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1027",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1206"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1207",
+      "Properties": {
+        "name": "WS_207.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1207",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1010",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1207"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1208",
+      "Properties": {
+        "name": "WS_208.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1208",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1007",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1208"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1209",
+      "Properties": {
+        "name": "WS_209.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1209",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1015",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1209"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1210",
+      "Properties": {
+        "name": "WS_210.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1210",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1014",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1210"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1211",
+      "Properties": {
+        "name": "WS_211.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1211",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1014",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1211"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1212",
+      "Properties": {
+        "name": "WS_212.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1212",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1011",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1212"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1213",
+      "Properties": {
+        "name": "WS_213.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1213",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1010",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1213"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1214",
+      "Properties": {
+        "name": "WS_214.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1214",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1028",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1214"
+        }
+      ],
+      "Aces": []
+    }
+  ],
+  "meta": {
+    "type": "computers",
+    "count": 14,
+    "version": 5
+  }
+}
