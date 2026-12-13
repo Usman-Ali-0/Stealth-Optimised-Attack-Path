@@ -1,0 +1,74 @@
+<svg id="attackGraphSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 492" width="100%" style="max-width:1500px; height:auto; background:#ffffff; border-radius:10px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;">
+<defs>
+<marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#ef4444"/></marker>
+<marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#3b82f6"/></marker>
+<marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#10b981"/></marker>
+</defs>
+<rect x="0" y="0" width="1500" height="492" fill="#ffffff" rx="10"/>
+<text x="24" y="30" font-size="15" font-weight="700" fill="#0f172a">Pareto Attack Paths: ALICE.INTERN@SYNTHCORP.LOCAL → DOMAIN ADMINS@SYNTHCORP.LOCAL</text>
+<text x="24" y="48" font-size="11" fill="#64748b">Comparing shortest noisy route (red) vs. lowest-severity stealth route (green)</text>
+<line x1="1140" y1="30" x2="1158" y2="30" stroke="#ef4444" stroke-width="3"/>
+<text x="1164" y="34" font-size="11" fill="#0f172a">Shortest Path</text>
+<line x1="1256" y1="30" x2="1274" y2="30" stroke="#3b82f6" stroke-width="3"/>
+<text x="1280" y="34" font-size="11" fill="#0f172a">Trade-off Path</text>
+<line x1="1372" y1="30" x2="1390" y2="30" stroke="#10b981" stroke-width="3"/>
+<text x="1396" y="34" font-size="11" fill="#0f172a">Stealthiest Path</text>
+<g class="graph-edge" data-paths="0" data-label="ForceChangePassword (sev:4) T1098"><path d="M 177.0 254.0 C 217.0 254.0, 219.0 116.0, 259.0 116.0" fill="none" stroke="#ef4444" stroke-width="2.6" stroke-dasharray="7,4" marker-end="url(#arr-red)"/>
+<rect x="130.3" y="166.0" width="175.3" height="16" rx="4" fill="#f8fafc" stroke="#ef4444" stroke-width="0.9" opacity="0.95"/>
+<text x="218.0" y="177.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">ForceChangePassword [4] T1098</text></g>
+<g class="graph-edge" data-paths="0" data-label="WriteDACL (sev:5) T1222.001"><path d="M 387.0 116.0 C 801.9 116.0, 894.1 254.0, 1309.0 254.0" fill="none" stroke="#ef4444" stroke-width="2.6" stroke-dasharray="7,4" marker-end="url(#arr-red)"/>
+<rect x="777.5" y="166.0" width="141.1" height="16" rx="4" fill="#f8fafc" stroke="#ef4444" stroke-width="0.9" opacity="0.95"/>
+<text x="848.0" y="177.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">WriteDACL [5] T1222.001</text></g>
+<g class="graph-edge" data-paths="1" data-label="CanRDP (sev:2) T1021.001"><path d="M 177.0 254.0 C 217.0 254.0, 219.0 208.0, 259.0 208.0" fill="none" stroke="#3b82f6" stroke-width="2.6"  marker-end="url(#arr-blue)"/>
+<rect x="156.0" y="212.0" width="124.0" height="16" rx="4" fill="#f8fafc" stroke="#3b82f6" stroke-width="0.9" opacity="0.95"/>
+<text x="218.0" y="223.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">CanRDP [2] T1021.001</text></g>
+<g class="graph-edge" data-paths="1" data-label="HasSession (sev:3) T1563"><path d="M 387.0 208.0 C 427.0 208.0, 429.0 162.0, 469.0 162.0" fill="none" stroke="#3b82f6" stroke-width="2.6"  marker-end="url(#arr-blue)"/>
+<rect x="366.0" y="166.0" width="124.0" height="16" rx="4" fill="#f8fafc" stroke="#3b82f6" stroke-width="0.9" opacity="0.95"/>
+<text x="428.0" y="177.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">HasSession [3] T1563</text></g>
+<g class="graph-edge" data-paths="1" data-label="AddMember (sev:3) T1098"><path d="M 597.0 162.0 C 917.4 162.0, 988.6 254.0, 1309.0 254.0" fill="none" stroke="#3b82f6" stroke-width="2.6"  marker-end="url(#arr-blue)"/>
+<rect x="893.9" y="189.0" width="118.3" height="16" rx="4" fill="#f8fafc" stroke="#3b82f6" stroke-width="0.9" opacity="0.95"/>
+<text x="953.0" y="200.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">AddMember [3] T1098</text></g>
+<g class="graph-edge" data-paths="2" data-label="CanRDP (sev:2) T1021.001"><path d="M 177.0 254.0 C 217.0 254.0, 219.0 300.0, 259.0 300.0" fill="none" stroke="#3b82f6" stroke-width="2.6"  marker-end="url(#arr-blue)"/>
+<rect x="156.0" y="258.0" width="124.0" height="16" rx="4" fill="#f8fafc" stroke="#3b82f6" stroke-width="0.9" opacity="0.95"/>
+<text x="218.0" y="269.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">CanRDP [2] T1021.001</text></g>
+<g class="graph-edge" data-paths="2" data-label="HasSession (sev:3) T1563"><path d="M 387.0 300.0 C 427.0 300.0, 429.0 254.0, 469.0 254.0" fill="none" stroke="#3b82f6" stroke-width="2.6"  marker-end="url(#arr-blue)"/>
+<rect x="366.0" y="258.0" width="124.0" height="16" rx="4" fill="#f8fafc" stroke="#3b82f6" stroke-width="0.9" opacity="0.95"/>
+<text x="428.0" y="269.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">HasSession [3] T1563</text></g>
+<g class="graph-edge" data-paths="2" data-label="MemberOf (sev:1) "><path d="M 597.0 254.0 C 637.0 254.0, 639.0 208.0, 679.0 208.0" fill="none" stroke="#3b82f6" stroke-width="2.6"  marker-end="url(#arr-blue)"/>
+<rect x="598.8" y="212.0" width="78.4" height="16" rx="4" fill="#f8fafc" stroke="#3b82f6" stroke-width="0.9" opacity="0.95"/>
+<text x="638.0" y="223.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">MemberOf [1]</text></g>
+<g class="graph-edge" data-paths="2" data-label="MemberOf (sev:1) "><path d="M 807.0 208.0 C 1032.9 208.0, 1083.1 254.0, 1309.0 254.0" fill="none" stroke="#3b82f6" stroke-width="2.6"  marker-end="url(#arr-blue)"/>
+<rect x="1018.8" y="212.0" width="78.4" height="16" rx="4" fill="#f8fafc" stroke="#3b82f6" stroke-width="0.9" opacity="0.95"/>
+<text x="1058.0" y="223.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">MemberOf [1]</text></g>
+<g class="graph-edge" data-paths="3" data-label="MemberOf (sev:1) "><path d="M 177.0 254.0 C 217.0 254.0, 219.0 392.0, 259.0 392.0" fill="none" stroke="#10b981" stroke-width="2.6"  marker-end="url(#arr-green)"/>
+<rect x="178.8" y="304.0" width="78.4" height="16" rx="4" fill="#f8fafc" stroke="#10b981" stroke-width="0.9" opacity="0.95"/>
+<text x="218.0" y="315.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">MemberOf [1]</text></g>
+<g class="graph-edge" data-paths="3" data-label="MemberOf (sev:1) "><path d="M 387.0 392.0 C 427.0 392.0, 429.0 346.0, 469.0 346.0" fill="none" stroke="#10b981" stroke-width="2.6"  marker-end="url(#arr-green)"/>
+<rect x="388.8" y="350.0" width="78.4" height="16" rx="4" fill="#f8fafc" stroke="#10b981" stroke-width="0.9" opacity="0.95"/>
+<text x="428.0" y="361.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">MemberOf [1]</text></g>
+<g class="graph-edge" data-paths="3" data-label="MemberOf (sev:1) "><path d="M 597.0 346.0 C 637.0 346.0, 639.0 300.0, 679.0 300.0" fill="none" stroke="#10b981" stroke-width="2.6"  marker-end="url(#arr-green)"/>
+<rect x="598.8" y="304.0" width="78.4" height="16" rx="4" fill="#f8fafc" stroke="#10b981" stroke-width="0.9" opacity="0.95"/>
+<text x="638.0" y="315.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">MemberOf [1]</text></g>
+<g class="graph-edge" data-paths="3" data-label="MemberOf (sev:1) "><path d="M 807.0 300.0 C 847.0 300.0, 849.0 254.0, 889.0 254.0" fill="none" stroke="#10b981" stroke-width="2.6"  marker-end="url(#arr-green)"/>
+<rect x="808.8" y="258.0" width="78.4" height="16" rx="4" fill="#f8fafc" stroke="#10b981" stroke-width="0.9" opacity="0.95"/>
+<text x="848.0" y="269.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">MemberOf [1]</text></g>
+<g class="graph-edge" data-paths="3" data-label="MemberOf (sev:1) "><path d="M 1017.0 254.0 C 1057.0 254.0, 1059.0 254.0, 1099.0 254.0" fill="none" stroke="#10b981" stroke-width="2.6"  marker-end="url(#arr-green)"/>
+<rect x="1018.8" y="235.0" width="78.4" height="16" rx="4" fill="#f8fafc" stroke="#10b981" stroke-width="0.9" opacity="0.95"/>
+<text x="1058.0" y="246.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">MemberOf [1]</text></g>
+<g class="graph-edge" data-paths="3" data-label="MemberOf (sev:1) "><path d="M 1227.0 254.0 C 1267.0 264.0, 1269.0 264.0, 1309.0 254.0" fill="none" stroke="#10b981" stroke-width="2.6"  marker-end="url(#arr-green)"/>
+<rect x="1228.8" y="245.0" width="78.4" height="16" rx="4" fill="#f8fafc" stroke="#10b981" stroke-width="0.9" opacity="0.95"/>
+<text x="1268.0" y="256.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f172a">MemberOf [1]</text></g>
+<g class="graph-node" data-paths="0 1 2 3" data-info="ALICE.INTERN@SYNTHCORP.LOCAL · User · Tier-2"><rect x="53.0" y="232.0" width="124" height="44" rx="8" fill="#dcfce7" stroke="#10b981" stroke-width="2.0"/><text x="115.0" y="251.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">ALICE</text><text x="115.0" y="267.0" text-anchor="middle" font-size="9.5" fill="#64748b">User · Tier-2</text></g>
+<g class="graph-node" data-paths="0" data-info="TIER0_HELPDESK@SYNTHCORP.LOCAL · User · Tier-2"><rect x="263.0" y="94.0" width="124" height="44" rx="8" fill="#dcfce7" stroke="#10b981" stroke-width="2.0"/><text x="325.0" y="113.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">TIER0_HELPDESK</text><text x="325.0" y="129.0" text-anchor="middle" font-size="9.5" fill="#64748b">User · Tier-2</text></g>
+<g class="graph-node" data-paths="0 1 2 3" data-info="DOMAIN ADMINS@SYNTHCORP.LOCAL · Group · Tier-0"><rect x="1313.0" y="232.0" width="124" height="44" rx="8" fill="#fee2e2" stroke="#ef4444" stroke-width="2.0"/><text x="1375.0" y="251.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">DOMAIN ADMINS</text><text x="1375.0" y="267.0" text-anchor="middle" font-size="9.5" fill="#64748b">Group · Tier-0</text></g>
+<g class="graph-node" data-paths="1" data-info="JUMPBOX01.SYNTHCORP.LOCAL · Computer · Tier-1"><rect x="263.0" y="186.0" width="124" height="44" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="2.0"/><text x="325.0" y="205.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">JUMPBOX01</text><text x="325.0" y="221.0" text-anchor="middle" font-size="9.5" fill="#64748b">Computer · Tier-1</text></g>
+<g class="graph-node" data-paths="1" data-info="SQL_DBA@SYNTHCORP.LOCAL · User · Tier-2"><rect x="473.0" y="140.0" width="124" height="44" rx="8" fill="#dcfce7" stroke="#10b981" stroke-width="2.0"/><text x="535.0" y="159.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">SQL_DBA</text><text x="535.0" y="175.0" text-anchor="middle" font-size="9.5" fill="#64748b">User · Tier-2</text></g>
+<g class="graph-node" data-paths="2" data-info="WS_DEV04.SYNTHCORP.LOCAL · Computer · Tier-2"><rect x="263.0" y="278.0" width="124" height="44" rx="8" fill="#dcfce7" stroke="#10b981" stroke-width="2.0"/><text x="325.0" y="297.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">WS_DEV04</text><text x="325.0" y="313.0" text-anchor="middle" font-size="9.5" fill="#64748b">Computer · Tier-2</text></g>
+<g class="graph-node" data-paths="2" data-info="DEV_LEAD@SYNTHCORP.LOCAL · User · Tier-2"><rect x="473.0" y="232.0" width="124" height="44" rx="8" fill="#dcfce7" stroke="#10b981" stroke-width="2.0"/><text x="535.0" y="251.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">DEV_LEAD</text><text x="535.0" y="267.0" text-anchor="middle" font-size="9.5" fill="#64748b">User · Tier-2</text></g>
+<g class="graph-node" data-paths="2" data-info="PRIV_INFRA_OPS@SYNTHCORP.LOCAL · Group · Tier-1"><rect x="683.0" y="186.0" width="124" height="44" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="2.0"/><text x="745.0" y="205.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">PRIV_INFRA_OPS</text><text x="745.0" y="221.0" text-anchor="middle" font-size="9.5" fill="#64748b">Group · Tier-1</text></g>
+<g class="graph-node" data-paths="3" data-info="LEGACY_HELP_USERS@SYNTHCORP.LOCAL · Group · Tier-2"><rect x="263.0" y="370.0" width="124" height="44" rx="8" fill="#dcfce7" stroke="#10b981" stroke-width="2.0"/><text x="325.0" y="389.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">LEGACY_HELP_USERS</text><text x="325.0" y="405.0" text-anchor="middle" font-size="9.5" fill="#64748b">Group · Tier-2</text></g>
+<g class="graph-node" data-paths="3" data-info="APP_OPERATORS@SYNTHCORP.LOCAL · Group · Tier-2"><rect x="473.0" y="324.0" width="124" height="44" rx="8" fill="#dcfce7" stroke="#10b981" stroke-width="2.0"/><text x="535.0" y="343.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">APP_OPERATORS</text><text x="535.0" y="359.0" text-anchor="middle" font-size="9.5" fill="#64748b">Group · Tier-2</text></g>
+<g class="graph-node" data-paths="3" data-info="AUDIT_READERS@SYNTHCORP.LOCAL · Group · Tier-1"><rect x="683.0" y="278.0" width="124" height="44" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="2.0"/><text x="745.0" y="297.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">AUDIT_READERS</text><text x="745.0" y="313.0" text-anchor="middle" font-size="9.5" fill="#64748b">Group · Tier-1</text></g>
+<g class="graph-node" data-paths="3" data-info="SERVER_DELEGATES@SYNTHCORP.LOCAL · Group · Tier-1"><rect x="893.0" y="232.0" width="124" height="44" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="2.0"/><text x="955.0" y="251.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">SERVER_DELEGATES</text><text x="955.0" y="267.0" text-anchor="middle" font-size="9.5" fill="#64748b">Group · Tier-1</text></g>
+<g class="graph-node" data-paths="3" data-info="AD_TIER0_SHADOW@SYNTHCORP.LOCAL · Group · Tier-1"><rect x="1103.0" y="232.0" width="124" height="44" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="2.0"/><text x="1165.0" y="251.0" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">AD_TIER0_SHADOW</text><text x="1165.0" y="267.0" text-anchor="middle" font-size="9.5" fill="#64748b">Group · Tier-1</text></g>
+</svg>

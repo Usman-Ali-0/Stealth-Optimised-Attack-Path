@@ -76,15 +76,27 @@ public:
     Stats compute_stats() const;
     void  print_stats() const;
 
-    // ── Edge removal for remediation analysis ───────────────────────────────
+    // ── Edge removal & weight overrides ─────────────────────────────────────
     /// Return a copy of this graph with the specified edge removed.
     CSRGraph remove_edge(NodeId src, NodeId dst, EdgeType type) const;
 
-    // ── Raw data access (for parallel algorithms) ───────────────────────────
+    /// Override edge severities in-place using a named WeightProfile (for sensitivity tests).
+    void apply_weight_profile(WeightProfile profile);
+
+    /// Raw data access (for parallel algorithms) ───────────────────────────
     const uint32_t* row_ptr_data()      const { return row_ptr_.data(); }
     const NodeId*   col_idx_data()      const { return col_idx_.data(); }
+    const EdgeType* edge_type_data()    const { return edge_types_.data(); }
     const uint8_t*  severity_data()     const { return edge_severity_.data(); }
     const uint8_t*  coverage_data()     const { return edge_coverage_.data(); }
+
+    /// Populate CSR directly from pre-built CSR buffers (used by MPI broadcast).
+    void build_from_raw(size_t n_nodes,
+                        std::vector<uint32_t> row_ptr,
+                        std::vector<NodeId> col_idx,
+                        std::vector<EdgeType> edge_types,
+                        std::vector<uint8_t> edge_severity,
+                        std::vector<uint8_t> edge_coverage);
 
 private:
     size_t num_nodes_ = 0;

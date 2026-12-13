@@ -1,0 +1,219 @@
+{
+  "data": [
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-512",
+      "Properties": {
+        "name": "DOMAIN ADMINS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-512",
+        "type": "Group",
+        "highvalue": true
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1101",
+          "MemberType": "Group"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1106",
+          "MemberType": "Group"
+        }
+      ],
+      "Aces": [
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-1002",
+          "PrincipalType": "User",
+          "RightName": "WriteDacl",
+          "IsInherited": false
+        },
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-1003",
+          "PrincipalType": "User",
+          "RightName": "AddMember",
+          "IsInherited": false
+        },
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-1006",
+          "PrincipalType": "User",
+          "RightName": "GenericAll",
+          "IsInherited": false
+        }
+      ]
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-519",
+      "Properties": {
+        "name": "ENTERPRISE ADMINS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-519",
+        "type": "Group",
+        "highvalue": true
+      },
+      "Members": [],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1101",
+      "Properties": {
+        "name": "PRIV_INFRA_OPS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1101",
+        "type": "Group",
+        "tier": 1
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1004",
+          "MemberType": "User"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1102",
+      "Properties": {
+        "name": "LEGACY_HELP_USERS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1102",
+        "type": "Group",
+        "tier": 2
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1001",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1005",
+          "MemberType": "User"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1103",
+      "Properties": {
+        "name": "APP_OPERATORS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1103",
+        "type": "Group",
+        "tier": 2
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1102",
+          "MemberType": "Group"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1104",
+      "Properties": {
+        "name": "AUDIT_READERS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1104",
+        "type": "Group",
+        "tier": 1
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1103",
+          "MemberType": "Group"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1105",
+      "Properties": {
+        "name": "SERVER_DELEGATES@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1105",
+        "type": "Group",
+        "tier": 1
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1104",
+          "MemberType": "Group"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1106",
+      "Properties": {
+        "name": "AD_TIER0_SHADOW@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1106",
+        "type": "Group",
+        "tier": 1
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1105",
+          "MemberType": "Group"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+      "Properties": {
+        "name": "WORKSTATION_ADMINS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1107",
+        "type": "Group",
+        "tier": 1
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1005",
+          "MemberType": "User"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1108",
+      "Properties": {
+        "name": "FINANCE_STAFF@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1108",
+        "type": "Group",
+        "tier": 2
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1007",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1008",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1009",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1010",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1011",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1012",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1013",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1014",
+          "MemberType": "User"
+        }
+      ],
+      "Aces": []
+    }
+  ],
+  "meta": {
+    "type": "groups",
+    "count": 10,
+    "version": 5
+  }
+}

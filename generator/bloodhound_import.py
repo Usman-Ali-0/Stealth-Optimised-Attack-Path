@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from scoring_model import (
-    get_severity,
+    get_severity_with_config,
     get_detection_coverage,
     get_attack_technique,
 )
@@ -97,12 +97,14 @@ BH_NODE_TYPE_MAP = {
 
 
 class BloodHoundImporter:
-    """Converts BloodHound JSON exports to SOPF CSV format."""
+    """Converts BloodHound JSON exports (CE v5+ and legacy single-file) to SOPF CSV."""
 
-    def __init__(self):
+    def __init__(self, weight_config: str = "default"):
+        self.weight_config = weight_config
         self.nodes: Dict[str, Dict[str, Any]] = {}  # SID → node info
         self.edges: List[Dict[str, Any]] = []
-        self.node_id_map: Dict[str, int] = {}  # SID → numeric ID
+        self._edge_keys: Set[Tuple[str, str, str]] = set()
+        self.node_id_map: Dict[str, int] = {}      # SID → numeric ID
         self.next_id: int = 0
 
     def _get_node_id(self, sid: str) -> int:
@@ -112,39 +114,162 @@ class BloodHoundImporter:
             self.next_id += 1
         return self.node_id_map[sid]
 
+    @staticmethod
+    def _extract_member_sid(entry: Any) -> str:
+        """Extract SID from either a dict entry or plain SID string."""
+        if isinstance(entry, str):
+            return entry
+        if isinstance(entry, dict):
+            return (
+                entry.get("ObjectIdentifier")
+                or entry.get("MemberId")
+                or entry.get("PrincipalSID")
+                or entry.get("principalsid")
+                or entry.get("UserId")
+                or entry.get("userid")
+                or entry.get("GUID")
+                or entry.get("objectid")
+                or ""
+            )
+        return ""
+
+    def _add_edge(self, src_sid: str, dst_sid: str, edge_type: str, original_type: str = "") -> None:
+        if not src_sid or not dst_sid or src_sid == dst_sid:
+            return
+        key = (src_sid, dst_sid, edge_type)
+        if key in self._edge_keys:
+            return
+        self._edge_keys.add(key)
+        self.edges.append({
+            "src_sid": src_sid,
+            "dst_sid": dst_sid,
+            "edge_type": edge_type,
+            "original_type": original_type or edge_type,
+        })
+
+    def _is_domain_admin_node(self, name: str) -> bool:
+        upper = name.upper()
+        return (
+            upper == "DOMAIN ADMINS"
+            or upper.startswith("DOMAIN ADMINS@")
+            or upper == "ENTERPRISE ADMINS"
+            or upper.startswith("ENTERPRISE ADMINS@")
+            or upper == "DOMAIN_ADMIN_TARGET"
+        )
+
     def _infer_tier(self, node: Dict[str, Any]) -> int:
         """Infer AD tier from node properties."""
-        props = node.get("Properties", node.get("properties", {}))
-        name = props.get("name", "").upper()
+        props = node.get("Properties", node.get("properties", {})) or {}
+        name = str(props.get("name", "")).upper()
 
-        # Tier 0: Domain Controllers, Domain Admins, etc.
-        if any(x in name for x in ["DOMAIN ADMIN", "ENTERPRISE ADMIN",
-                                      "SCHEMA ADMIN", "DOMAIN CONTROLLER"]):
-            return 0
-        if props.get("isdc", False) or props.get("unconstraineddelegation", False):
-            return 0
-        if props.get("highvalue", False):
+        if (
+            self._is_domain_admin_node(name)
+            or any(x in name for x in ["SCHEMA ADMIN", "DOMAIN CONTROLLER", "DC0"])
+            or props.get("isdc", False)
+            or props.get("unconstraineddelegation", False)
+            or props.get("highvalue", False)
+        ):
             return 0
 
-        # Tier 1: Servers
         os_val = props.get("operatingsystem", "")
         if isinstance(os_val, str) and "server" in os_val.lower():
             return 1
+        tier_val = props.get("tier")
+        if tier_val in (0, 1, 2):
+            return int(tier_val)
 
-        # Default: Tier 2
         return 2
+
+    def _process_item(self, item: Dict[str, Any], default_node_type: Optional[str] = None) -> None:
+        """Process a single BloodHound node + all incoming/outgoing relationships."""
+        props = item.get("Properties", item.get("properties", {})) or {}
+        sid = (
+            item.get("ObjectIdentifier")
+            or item.get("objectid")
+            or props.get("objectid")
+            or ""
+        )
+        if not sid:
+            return
+
+        name = str(props.get("name", sid))
+        raw_type = props.get("type", item.get("type", ""))
+        node_type = BH_NODE_TYPE_MAP.get(raw_type, default_node_type or "User")
+        tier = self._infer_tier(item)
+
+        node_props = dict(props)
+        if self._is_domain_admin_node(name):
+            node_props["is_domain_admin"] = True
+            tier = 0
+
+        self.nodes[sid] = {
+            "name": name,
+            "type": node_type,
+            "tier": tier,
+            "sid": sid,
+            "properties": node_props,
+        }
+
+        # ACEs on object `sid`: PrincipalSID --[RightName]--> sid
+        for ace in item.get("Aces", item.get("aces", [])) or []:
+            principal_sid = ace.get("PrincipalSID", ace.get("principalsid", ""))
+            right = ace.get("RightName", ace.get("rightname", ""))
+            if principal_sid and right:
+                sopf_type = BH_EDGE_MAP.get(right, "GenericWrite")
+                self._add_edge(principal_sid, sid, sopf_type, right)
+
+        # Group Members: member_sid --[MemberOf]--> group (sid)
+        for member in item.get("Members", item.get("members", [])) or []:
+            self._add_edge(self._extract_member_sid(member), sid, "MemberOf", "MemberOf")
+
+        # Computer Sessions: computer (sid) --[HasSession]--> user_sid
+        for sess_key in ("Sessions", "sessions", "PrivilegedSessions", "RegistrySessions"):
+            sess_val = item.get(sess_key) or {}
+            sess_list = sess_val.get("Results", []) if isinstance(sess_val, dict) else sess_val
+            for session in sess_list or []:
+                self._add_edge(sid, self._extract_member_sid(session), "HasSession", "HasSession")
+
+        # Computer Admin / RDP / PSRemote / DCOM / RBCD relationships
+        rel_sources = [
+            (("LocalAdmins", "localadmins"), "AdminTo"),
+            (("RemoteDesktopUsers", "remotedesktopusers"), "CanRDP"),
+            (("PSRemoteUsers", "psremoteusers"), "CanRDP"),
+            (("DcomUsers", "dcomusers"), "ExecuteDCOM"),
+            (("AllowedToAct", "allowedtoact"), "AddAllowedToAct"),
+        ]
+        for keys, edge_type in rel_sources:
+            for k in keys:
+                val = item.get(k)
+                entries = val.get("Results", []) if isinstance(val, dict) else (val or [])
+                for entry in entries:
+                    self._add_edge(self._extract_member_sid(entry), sid, edge_type, edge_type)
+
+        # Constrained delegation: sid --[AllowedToDelegate]--> target
+        for target in item.get("AllowedToDelegate", item.get("allowedtodelegate", [])) or []:
+            self._add_edge(sid, self._extract_member_sid(target), "AllowedToDelegate", "AllowedToDelegate")
+
+        # OU / Domain child objects: container (sid) --[Contains]--> child
+        for child in item.get("ChildObjects", item.get("childobjects", [])) or []:
+            self._add_edge(sid, self._extract_member_sid(child), "Contains", "Contains")
+
+        # GPO links onto OU / Domain: gpo_sid --[GPLink]--> sid
+        for link in item.get("Links", item.get("links", [])) or []:
+            self._add_edge(self._extract_member_sid(link), sid, "GPLink", "GPLink")
+
+        # SID History
+        for hist in item.get("HasSIDHistory", item.get("hassidhistory", [])) or []:
+            self._add_edge(sid, self._extract_member_sid(hist), "GenericAll", "HasSIDHistory")
 
     def load_ce_format(self, input_dir: str) -> None:
         """Load BloodHound CE format (v5+): separate JSON files per type."""
         dir_path = Path(input_dir)
-
         type_files = {
             "users": "User",
             "computers": "Computer",
             "groups": "Group",
-            "domains": "Group",
+            "domains": "Domain",
             "ous": "OU",
-            "gpos": "OU",
+            "gpos": "GPO",
             "containers": "OU",
         }
 
@@ -162,70 +287,8 @@ class BloodHoundImporter:
                 items = [items]
 
             for item in items:
-                sid = (item.get("ObjectIdentifier") or
-                       item.get("objectid") or
-                       item.get("Properties", {}).get("objectid", ""))
-                if not sid:
-                    continue
-
-                props = item.get("Properties", item.get("properties", {}))
-                name = props.get("name", sid)
-
-                self.nodes[sid] = {
-                    "name": name,
-                    "type": node_type,
-                    "tier": self._infer_tier(item),
-                    "sid": sid,
-                    "properties": props,
-                }
-
-                # Extract edges from Aces
-                for ace in item.get("Aces", item.get("aces", [])):
-                    target_sid = ace.get("PrincipalSID", ace.get("principalsid", ""))
-                    right = ace.get("RightName", ace.get("rightname", ""))
-                    if target_sid and right:
-                        sopf_type = BH_EDGE_MAP.get(right, "GenericWrite")
-                        self.edges.append({
-                            "src_sid": sid,
-                            "dst_sid": target_sid,
-                            "edge_type": sopf_type,
-                            "original_type": right,
-                        })
-
-                # Extract edges from Members
-                for member in item.get("Members", item.get("members", [])):
-                    member_sid = member.get("ObjectIdentifier",
-                                            member.get("MemberId", ""))
-                    if member_sid:
-                        self.edges.append({
-                            "src_sid": member_sid,
-                            "dst_sid": sid,
-                            "edge_type": "MemberOf",
-                            "original_type": "MemberOf",
-                        })
-
-                # Extract edges from Sessions
-                for session in item.get("Sessions", item.get("sessions", [])):
-                    user_sid = session.get("UserId", session.get("userid", ""))
-                    if user_sid:
-                        self.edges.append({
-                            "src_sid": sid,
-                            "dst_sid": user_sid,
-                            "edge_type": "HasSession",
-                            "original_type": "HasSession",
-                        })
-
-                # Extract edges from LocalAdmins
-                for admin in item.get("LocalAdmins", item.get("localadmins", [])):
-                    admin_sid = admin.get("ObjectIdentifier",
-                                          admin.get("MemberId", ""))
-                    if admin_sid:
-                        self.edges.append({
-                            "src_sid": admin_sid,
-                            "dst_sid": sid,
-                            "edge_type": "AdminTo",
-                            "original_type": "AdminTo",
-                        })
+                if isinstance(item, dict):
+                    self._process_item(item, default_node_type=node_type)
 
     def load_single_file(self, filepath: str) -> None:
         """Load a single combined BloodHound JSON export."""
@@ -233,62 +296,70 @@ class BloodHoundImporter:
         with open(filepath) as f:
             data = json.load(f)
 
-        # Try to detect format
         if isinstance(data, list):
-            # List of objects
             for item in data:
-                self._process_item(item)
-        elif isinstance(data, dict):
-            if "data" in data:
-                for item in data["data"]:
+                if isinstance(item, dict):
                     self._process_item(item)
+        elif isinstance(data, dict):
+            if "data" in data and isinstance(data["data"], list):
+                for item in data["data"]:
+                    if isinstance(item, dict):
+                        self._process_item(item)
             else:
-                # Try known keys
-                for key in ["users", "computers", "groups", "domains"]:
-                    if key in data:
+                key_types = {
+                    "users": "User",
+                    "computers": "Computer",
+                    "groups": "Group",
+                    "domains": "Domain",
+                    "ous": "OU",
+                    "gpos": "GPO",
+                }
+                for key, nt in key_types.items():
+                    if key in data and isinstance(data[key], list):
                         for item in data[key]:
-                            self._process_item(item)
-
-    def _process_item(self, item: Dict[str, Any]) -> None:
-        """Process a single BloodHound data item."""
-        sid = (item.get("ObjectIdentifier") or
-               item.get("objectid") or
-               item.get("Properties", {}).get("objectid", ""))
-        if not sid:
-            return
-
-        props = item.get("Properties", item.get("properties", {}))
-        name = props.get("name", sid)
-        bh_type = props.get("type", item.get("type", "Unknown"))
-        node_type = BH_NODE_TYPE_MAP.get(bh_type, "User")
-
-        self.nodes[sid] = {
-            "name": name,
-            "type": node_type,
-            "tier": self._infer_tier(item),
-            "sid": sid,
-        }
+                            if isinstance(item, dict):
+                                self._process_item(item, default_node_type=nt)
 
     def write_csv(self, output_dir: str) -> None:
         """Write SOPF-format CSV files."""
         os.makedirs(output_dir, exist_ok=True)
 
-        # Assign numeric IDs
+        # Prefer Domain Admins / primary target cleanly at node ID 0 when present,
+        # or keep deterministic sorted SID ordering with valid endpoints.
         for sid in self.nodes:
             self._get_node_id(sid)
 
-        # Also assign IDs to edge endpoints not yet seen as nodes
+        outgoing_sids: Set[str] = set()
         for e in self.edges:
             self._get_node_id(e["src_sid"])
             self._get_node_id(e["dst_sid"])
-            # Create placeholder nodes for unknown SIDs
+            outgoing_sids.add(e["src_sid"])
             for sid_key in ("src_sid", "dst_sid"):
                 sid = e[sid_key]
                 if sid not in self.nodes:
                     self.nodes[sid] = {
                         "name": sid, "type": "User",
-                        "tier": 2, "sid": sid,
+                        "tier": 2, "sid": sid, "properties": {},
                     }
+
+        # Ensure at least one connected Tier-2 enabled User is tagged is_entry_point
+        has_explicit_entry = any(
+            bool((n.get("properties") or {}).get("is_entry_point"))
+            for n in self.nodes.values()
+        )
+        if not has_explicit_entry:
+            marked = 0
+            for sid, n in self.nodes.items():
+                if (
+                    n["type"] == "User"
+                    and n["tier"] == 2
+                    and sid in outgoing_sids
+                    and (n.get("properties") or {}).get("enabled", True)
+                ):
+                    n.setdefault("properties", {})["is_entry_point"] = True
+                    marked += 1
+                    if marked >= 5:
+                        break
 
         # Write edges CSV
         edges_path = os.path.join(output_dir, "edges.csv")
@@ -306,7 +377,7 @@ class BloodHoundImporter:
                 dst_node = self.nodes[dst_sid]
                 edge_type = e["edge_type"]
 
-                severity = get_severity(edge_type)
+                severity = get_severity_with_config(edge_type, self.weight_config)
                 detection = get_detection_coverage(edge_type)
                 technique_id, _, _ = get_attack_technique(edge_type)
 
@@ -342,6 +413,7 @@ class BloodHoundImporter:
         # Write metadata
         meta = {
             "source": "bloodhound_import",
+            "weight_config": self.weight_config,
             "num_nodes": len(self.nodes),
             "num_edges": len(self.edges),
             "type_counts": {},
@@ -371,10 +443,13 @@ def main() -> None:
                        help="Single BloodHound JSON export file")
     parser.add_argument("--output-dir", type=str, required=True,
                         help="Output directory for SOPF CSV files")
+    parser.add_argument("--weight-profile", type=str, default="default",
+                        choices=["default", "conservative", "aggressive", "flat"],
+                        help="Structural severity weighting profile")
 
     args = parser.parse_args()
 
-    importer = BloodHoundImporter()
+    importer = BloodHoundImporter(weight_config=args.weight_profile)
 
     if args.input_dir:
         importer.load_ce_format(args.input_dir)

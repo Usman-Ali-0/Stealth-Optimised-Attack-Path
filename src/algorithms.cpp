@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <cstdio>
 #include <functional>
 #include <limits>
@@ -26,6 +27,24 @@
 #include <vector>
 
 namespace sopf {
+
+const char* partition_strategy_to_string(PartitionStrategy s) {
+    switch (s) {
+        case PartitionStrategy::Hash:     return "hash";
+        case PartitionStrategy::Range:    return "range";
+        case PartitionStrategy::Locality: return "locality";
+        default:                          return "hash";
+    }
+}
+
+PartitionStrategy string_to_partition_strategy(const std::string& s) {
+    std::string low = s;
+    std::transform(low.begin(), low.end(), low.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (low == "range")    return PartitionStrategy::Range;
+    if (low == "locality" || low == "graph" || low == "ldg") return PartitionStrategy::Locality;
+    return PartitionStrategy::Hash;
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // 1. BFS Shortest Path (hop-count only)
@@ -238,6 +257,8 @@ ParetoFront serial_pareto_search(const CSRGraph& graph, NodeId source, NodeId ta
             labels_pruned++;
             continue;
         }
+        (void)labels_processed;
+        (void)labels_pruned;
 
         // Expand all outgoing edges
         for (uint32_t i = graph.out_begin(u); i < graph.out_end(u); ++i) {
@@ -379,25 +400,66 @@ void annotate_path(const CSRGraph& graph, AttackPath& path) {
         NodeId u = path.nodes[i];
         NodeId v = path.nodes[i + 1];
 
-        // Find the edge u → v in the CSR
-        bool found = false;
+        // Find the minimum-severity edge u → v in the CSR (handles multi-edges safely)
+        uint32_t best_ei = INF_COST;
+        uint8_t  best_sev = std::numeric_limits<uint8_t>::max();
         for (uint32_t ei = graph.out_begin(u); ei < graph.out_end(u); ++ei) {
             if (graph.col(ei) == v) {
-                path.edge_types.push_back(graph.edge_type(ei));
-                path.total_detection_coverage += graph.edge_coverage(ei);
-                const char* tech = get_attack_technique_id(graph.edge_type(ei));
-                path.attack_techniques.push_back(tech);
-                found = true;
-                break;
+                uint8_t sev = graph.edge_severity(ei);
+                if (sev < best_sev) {
+                    best_sev = sev;
+                    best_ei  = ei;
+                }
             }
         }
-        if (!found) {
+        if (best_ei != INF_COST) {
+            path.edge_types.push_back(graph.edge_type(best_ei));
+            path.total_detection_coverage += graph.edge_coverage(best_ei);
+            const char* tech = get_attack_technique_id(graph.edge_type(best_ei));
+            path.attack_techniques.push_back(tech);
+        } else {
             path.edge_types.push_back(EdgeType::Unknown);
             path.attack_techniques.push_back("");
         }
     }
 
     path.compute_risk_score();
+}
+
+bool validate_path(const CSRGraph& graph, const AttackPath& path,
+                   NodeId source, NodeId target) {
+    if (path.nodes.empty()) return false;
+    if (path.nodes.front() != source || path.nodes.back() != target) return false;
+    if (path.nodes.size() != static_cast<size_t>(path.total_hops) + 1) return false;
+    if (path.edge_types.size() != path.total_hops) return false;
+
+    uint32_t sev_sum = 0;
+    uint32_t cov_sum = 0;
+    for (size_t i = 0; i < path.total_hops; ++i) {
+        NodeId u = path.nodes[i];
+        NodeId v = path.nodes[i + 1];
+        if (u >= graph.num_nodes() || v >= graph.num_nodes()) return false;
+
+        EdgeType expected_type = path.edge_types[i];
+        uint8_t best_sev = std::numeric_limits<uint8_t>::max();
+        uint8_t best_cov = 0;
+        bool found = false;
+        for (uint32_t ei = graph.out_begin(u); ei < graph.out_end(u); ++ei) {
+            if (graph.col(ei) == v && graph.edge_type(ei) == expected_type) {
+                if (!found || graph.edge_severity(ei) < best_sev) {
+                    best_sev = graph.edge_severity(ei);
+                    best_cov = graph.edge_coverage(ei);
+                    found = true;
+                }
+            }
+        }
+        if (!found) return false;
+        sev_sum += best_sev;
+        cov_sum += best_cov;
+    }
+
+    return sev_sum == path.total_severity &&
+           cov_sum == path.total_detection_coverage;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -432,8 +494,8 @@ bool validate_pareto_front(const ParetoFront& front) {
 std::vector<Remediation> remediation_rank(
     const CSRGraph& graph,
     const ParetoFront& front,
-    NodeId source,
-    NodeId target,
+    NodeId /*source*/,
+    NodeId /*target*/,
     int max_candidates)
 {
     // Count how often each edge (src, dst, type) appears in Pareto-front paths
@@ -485,10 +547,14 @@ std::vector<Remediation> remediation_rank(
         candidates.push_back(r);
     }
 
-    // Sort by priority score descending
+    // Sort deterministically by priority descending, then edge tuple
     std::sort(candidates.begin(), candidates.end(),
               [](const Remediation& a, const Remediation& b) {
-                  return a.priority_score > b.priority_score;
+                  if (a.priority_score != b.priority_score)
+                      return a.priority_score > b.priority_score;
+                  if (a.edge_src != b.edge_src) return a.edge_src < b.edge_src;
+                  if (a.edge_dst != b.edge_dst) return a.edge_dst < b.edge_dst;
+                  return static_cast<uint8_t>(a.edge_type) < static_cast<uint8_t>(b.edge_type);
               });
 
     // Limit to top candidates
@@ -497,6 +563,101 @@ std::vector<Remediation> remediation_rank(
     }
 
     return candidates;
+}
+
+std::vector<RemediationCandidate> collect_remediation_candidates(const ParetoFront& front) {
+    std::vector<RemediationCandidate> unique_edges;
+    for (const auto& path : front.paths) {
+        for (size_t i = 0; i + 1 < path.nodes.size(); ++i) {
+            NodeId u = path.nodes[i];
+            NodeId v = path.nodes[i + 1];
+            EdgeType et = i < path.edge_types.size() ? path.edge_types[i] : EdgeType::Unknown;
+            bool found = false;
+            for (auto& ec : unique_edges) {
+                if (ec.src == u && ec.dst == v && ec.type == et) {
+                    ec.front_exposure += static_cast<double>(path.total_severity);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                unique_edges.push_back({u, v, et, static_cast<double>(path.total_severity)});
+            }
+        }
+    }
+    return unique_edges;
+}
+
+Remediation evaluate_single_remediation(const CSRGraph& graph,
+                                        const RemediationCandidate& cand,
+                                        NodeId source, NodeId target,
+                                        uint32_t base_hops, uint32_t base_sev) {
+    CSRGraph modified = graph.remove_edge(cand.src, cand.dst, cand.type);
+    AttackPath alt_dijk = dijkstra_min_severity(modified, source, target);
+    AttackPath alt_bfs  = bfs_shortest_path(modified, source, target);
+
+    double counterfactual_gain = 0.0;
+    if (alt_dijk.nodes.empty()) {
+        // Disconnecting edge completely breaks attack reachability
+        counterfactual_gain = 100.0 + static_cast<double>(base_sev);
+    } else {
+        if (alt_dijk.total_severity > base_sev)
+            counterfactual_gain += static_cast<double>(alt_dijk.total_severity - base_sev) * 2.0;
+        if (alt_bfs.total_hops > base_hops)
+            counterfactual_gain += static_cast<double>(alt_bfs.total_hops - base_hops);
+    }
+
+    Remediation r;
+    r.edge_src            = cand.src;
+    r.edge_dst            = cand.dst;
+    r.edge_type           = cand.type;
+    r.exposure_eliminated = cand.front_exposure + counterfactual_gain;
+    r.cost                = static_cast<double>(get_default_severity(cand.type));
+    r.priority_score      = r.exposure_eliminated / r.cost;
+    r.description         = std::string(graph.node(cand.src).name) + " → " +
+                            graph.node(cand.dst).name + " (" +
+                            edge_type_to_string(cand.type) + ")";
+    return r;
+}
+
+void sort_and_truncate_remediations(std::vector<Remediation>& results, int max_candidates) {
+    std::sort(results.begin(), results.end(),
+              [](const Remediation& a, const Remediation& b) {
+                  if (a.priority_score != b.priority_score)
+                      return a.priority_score > b.priority_score;
+                  if (a.edge_src != b.edge_src) return a.edge_src < b.edge_src;
+                  if (a.edge_dst != b.edge_dst) return a.edge_dst < b.edge_dst;
+                  return static_cast<uint8_t>(a.edge_type) < static_cast<uint8_t>(b.edge_type);
+              });
+
+    if (static_cast<int>(results.size()) > max_candidates) {
+        results.resize(max_candidates);
+    }
+}
+
+std::vector<Remediation> evaluate_remediations_serial(
+    const CSRGraph& graph,
+    const ParetoFront& front,
+    NodeId source,
+    NodeId target,
+    int max_candidates)
+{
+    if (front.empty()) return {};
+
+    auto unique_edges = collect_remediation_candidates(front);
+    const AttackPath base_bfs  = bfs_shortest_path(graph, source, target);
+    const AttackPath base_dijk = dijkstra_min_severity(graph, source, target);
+    const uint32_t base_hops   = base_bfs.nodes.empty()  ? 0 : base_bfs.total_hops;
+    const uint32_t base_sev    = base_dijk.nodes.empty() ? 0 : base_dijk.total_severity;
+
+    std::vector<Remediation> results(unique_edges.size());
+    for (size_t idx = 0; idx < unique_edges.size(); ++idx) {
+        results[idx] = evaluate_single_remediation(
+            graph, unique_edges[idx], source, target, base_hops, base_sev);
+    }
+
+    sort_and_truncate_remediations(results, max_candidates);
+    return results;
 }
 
 }  // namespace sopf

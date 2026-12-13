@@ -1,0 +1,13 @@
+dataset,nodes,edges,source,target,profile,pareto_size,shortest_hops,shortest_sev,stealthiest_hops,stealthiest_sev,sev_reduction_pct,num_candidates,top1_edge,top1_priority,top1_match,top5_jaccard,top10_jaccard,spearman_rho,front_summary
+medium,10000,100017,115,0,default,1,2,4,2,4,0,2,"user_002019 → Domain Admins (MemberOf)",7,1,1,1,1,"(2:4)"
+medium,10000,100017,115,0,conservative,1,2,5,2,5,0,2,"user_002019 → Domain Admins (MemberOf)",8,1,1,1,1,"(2:5)"
+medium,10000,100017,115,0,aggressive,1,2,3,2,3,0,2,"user_002019 → Domain Admins (MemberOf)",6,1,1,1,1,"(2:3)"
+medium,10000,100017,115,0,flat,1,2,6,2,6,0,2,"user_002019 → Domain Admins (MemberOf)",13,1,1,1,1,"(2:6)"
+large,100000,1000046,536,0,default,2,3,7,4,6,14.2857,7,"user_021804 → Domain Admins (MemberOf)",8,1,1,1,1,"(3:7);(4:6)"
+large,100000,1000046,536,0,conservative,2,3,9,4,7,22.2222,7,"user_021804 → Domain Admins (MemberOf)",10,1,1,1,1,"(3:9);(4:7)"
+large,100000,1000046,536,0,aggressive,1,3,5,3,5,0,3,"user_021804 → Domain Admins (MemberOf)",6,1,0.333333,0.428571,0.187867,"(3:5)"
+large,100000,1000046,536,0,flat,1,3,9,3,9,0,3,"user_021804 → Domain Admins (MemberOf)",16,1,0.333333,0.428571,0.187867,"(3:9)"
+large,100000,1000046,20992,0,default,4,3,8,5,5,37.5,14,"user_020992 → GRP_066130 (MemberOf)",9,1,1,1,1,"(3:8);(3:8);(4:7);(5:5)"
+large,100000,1000046,20992,0,conservative,4,3,10,5,5,50,14,"user_020992 → GRP_066130 (MemberOf)",13,1,1,1,0.996601,"(3:10);(3:10);(4:9);(5:5)"
+large,100000,1000046,20992,0,aggressive,4,3,6,4,5,16.6667,13,"user_027276 → Domain Admins (MemberOf)",6,0,0.25,0.333333,-0.198299,"(3:6);(3:6);(4:5);(4:5)"
+large,100000,1000046,20992,0,flat,2,3,9,3,9,0,5,"user_027276 → Domain Admins (MemberOf)",9,0,0.25,0.25,-0.112464,"(3:9);(3:9)"

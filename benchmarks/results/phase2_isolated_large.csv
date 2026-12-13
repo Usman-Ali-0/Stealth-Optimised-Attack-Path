@@ -1,0 +1,6 @@
+algo,threads,median_ms,rss_after_load_kb,isolated_peak_rss_kb,expand_ms,merge_ms,labels_processed,labels_pruned,frontier_levels,max_frontier,correctness
+serial,1,169.815,32276,80308,0,0,0,0,0,0,PASS
+omp,1,153.515,32312,81828,143.818,1.46788,248407,51171,13,106822,PASS
+omp,2,92.1604,32368,81560,95.3556,1.94482,259289,62053,13,115482,PASS
+omp,4,76.6387,32316,80444,57.5874,1.88232,267468,70232,13,118629,PASS
+omp,8,66.6223,32308,80248,43.1132,1.49619,265140,67904,13,119439,PASS

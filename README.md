@@ -6,135 +6,181 @@
 
 ## Overview
 
-SOPF finds the **Pareto-optimal set of attack paths** from an entry point to Domain Admin in an Active Directory graph, trading off **hop count** against **cumulative structural severity**. Unlike BloodHound (single-objective shortest path), SOPF computes the full trade-off frontier so defenders know exactly which low-risk paths attackers would prefer — and which edges to remediate first.
+SOPF finds the **Pareto-optimal set of attack paths** from an entry point to Domain Admin in an Active Directory graph, trading off **hop count** against **cumulative structural severity**. Unlike BloodHound (single-objective shortest path), SOPF computes the full trade-off frontier across **Serial**, **OpenMP**, **MPI**, and **Hybrid MPI+OpenMP** backends, and evaluates candidate edge removals in parallel to rank defensive remediations.
 
 ```
-                    ┌──────────────────────────────────────────────────┐
-                    │             SOPF Architecture                    │
-                    ├──────────────────────────────────────────────────┤
-                    │                                                  │
-                    │   Generator (Python)                              │
-                    │     ├── ad_generator.py    Synthetic AD graphs   │
-                    │     ├── bloodhound_import.py  Real BH data      │
-                    │     └── scoring_model.py   Severity/coverage     │
-                    │                                                  │
-                    │   Engine (C++17)                                  │
-                    │     ├── graph.hpp/cpp      CSR graph (load/save) │
-                    │     ├── algorithms.hpp/cpp BFS/Dijkstra/Pareto   │
-                    │     ├── types.hpp/cpp      AD types & scoring    │
-                    │     ├── timer.hpp/cpp      Benchmarking utils    │
-                    │     └── main.cpp           CLI interface         │
-                    │                                                  │
-                    │   Visualization (Python)                         │
-                    │     └── plot_results.py    Charts & figures      │
-                    │                                                  │
-                    └──────────────────────────────────────────────────┘
+                    ┌──────────────────────────────────────────────────────────┐
+                    │                  SOPF Architecture                       │
+                    ├──────────────────────────────────────────────────────────┤
+                    │                                                          │
+                    │   Generator (Python)                                     │
+                    │     ├── ad_generator.py       Synthetic AD graphs        │
+                    │     ├── bloodhound_import.py  Real BH JSON importer      │
+                    │     └── scoring_model.py      Severity & coverage        │
+                    │                                                          │
+                    │   Engine (C++17 + OpenMP + Open MPI)                     │
+                    │     ├── graph.hpp/cpp         CSR graph (CSV/binary)     │
+                    │     ├── algorithms.hpp/cpp    BFS/Dijkstra/Serial Pareto │
+                    │     ├── algorithms_omp.cpp    OpenMP BSP + Remediation   │
+                    │     ├── algorithms_mpi.cpp    MPI + Hybrid + Partitioning│
+                    │     ├── timer.hpp/cpp         Timing & RSS tracking      │
+                    │     └── main.cpp              CLI & JSON exporter        │
+                    │                                                          │
+                    │   Validation & Visualization                             │
+                    │     ├── test_main.cpp         43 tests (1R/2R/4R parity) │
+                    │     ├── benchmark_main.cpp    Strong/weak/memory suite   │
+                    │     └── plot_results.py       Charts & figures           │
+                    │                                                          │
+                    └──────────────────────────────────────────────────────────┘
 ```
 
 ## Quick Start
 
-### 1. Generate a synthetic AD graph
+### 1. Generate synthetic AD graphs
 
 ```bash
 cd generator
-python3 ad_generator.py --size small --output-dir ../data/small --format all --seed 42
-python3 ad_generator.py --size medium --nodes 10000 --output-dir ../data/medium --format csv --seed 42
-python3 ad_generator.py --size large --nodes 100000 --output-dir ../data/large --format csv --seed 42
+python3 ad_generator.py --size tiny   --output-dir ../data/tiny   --format all --seed 42
+python3 ad_generator.py --size small  --output-dir ../data/small  --format all --seed 42
+python3 ad_generator.py --size medium --nodes 10000  --output-dir ../data/medium --format csv --seed 42
+python3 ad_generator.py --size large  --nodes 100000 --output-dir ../data/large  --format csv --seed 42
 ```
 
 ### 2. Build the C++ engine
 
 ```bash
-mkdir build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-make -j$(nproc)
+mkdir -p build && cd build
+
+# Phase 1 — Serial only
+cmake .. -DCMAKE_BUILD_TYPE=Release -DSOPF_ENABLE_OPENMP=OFF -DSOPF_ENABLE_MPI=OFF
+cmake --build . --parallel
+
+# Phase 2 — With OpenMP
+cmake .. -DCMAKE_BUILD_TYPE=Release -DSOPF_ENABLE_OPENMP=ON -DSOPF_ENABLE_MPI=OFF
+cmake --build . --parallel
+
+# Phase 3 — Full Hybrid (OpenMP + Open MPI)
+cmake .. -DCMAKE_BUILD_TYPE=Release -DSOPF_ENABLE_OPENMP=ON -DSOPF_ENABLE_MPI=ON
+cmake --build . --parallel
 ```
 
 ### 3. Run SOPF
 
 ```bash
-./sopf --input ../data/small/ --algorithm all --stats --output results.json
+# Single-node OpenMP comparison
+./sopf --input ../data/large/ --source 20992 --algorithm all --threads 4 --output results.json
+
+# Distributed MPI + Hybrid (4 ranks x 2 OMP threads/rank, locality partition, dynamic remediation)
+mpirun --oversubscribe -np 4 ./sopf \
+  --input ../data/large/ --source 20992 --algorithm all \
+  --threads 2 --partition locality --eval-remediate --remediate-mode dynamic \
+  --output phase3_demo_large.json
 ```
 
-### 4. Run tests
+### 4. Run tests (1, 2, and 4 MPI ranks)
 
 ```bash
+ctest --output-on-failure    # Runs sopf_tests (1R), sopf_mpi_2r (2R), and sopf_mpi_4r (4R)
+# Or directly:
 ./sopf_tests
+mpirun --oversubscribe -np 4 ./sopf_tests    # 43 tests: 18 serial + 16 OMP + 9 MPI/hybrid
 ```
 
-### 5. Run baseline benchmarks
+### 5. Run Phase 4 Live Demo, Weight Sensitivity & Visual Dashboard
 
 ```bash
-./sopf_bench --data-dir ../data --sizes tiny,small,medium,large --runs 5
+# One-command live demo (43 tests + Serial vs OpenMP vs MPI+Hybrid + BloodHound CE + SVG/HTML)
+bash scripts/live_demo.sh
+
+# Open interactive offline HTML attack-graph dashboards in any browser:
+#   demo/sopf_visual_demo.html   (100K-node / 1M-edge synthetic domain)
+#   demo/sopf_bh_demo.html       (BloodHound CE SYNTHCORP.LOCAL)
+
+# Weight-sensitivity analysis across default, conservative, aggressive, flat (Section 5.4)
+cd build
+./sopf_bench --data-dir ../data --sizes large --source 20992 --single-algo sensitivity \
+  --threads 4 --bench-sensitivity --sensitivity-output ../benchmarks/results/sensitivity.csv
+
+# Run single CLI query under an alternative weight profile
+./sopf --input ../data/large/ --source 20992 --weight-profile conservative --algorithm all --threads 4
 ```
 
-### 6. Import real BloodHound data
+### 6. Import real or sample BloodHound data
 
 ```bash
 cd generator
-python3 bloodhound_import.py --input-dir /path/to/bloodhound/export --output-dir ../data/real_ad
+python3 bloodhound_import.py --input-dir ../examples/bloodhound_sample/ce --output-dir ../data/bh_demo
+# Or single-file legacy JSON:
+# python3 bloodhound_import.py --input-file ../examples/bloodhound_sample/combined_legacy.json --output-dir ../data/bh_demo
 cd ../build
-./sopf --input ../data/real_ad/ --algorithm all
+mpirun --oversubscribe -np 2 ./sopf --input ../data/bh_demo/ --algorithm all --threads 2 --partition locality --eval-remediate
 ```
 
 ## Project Structure
 
 ```
 PDC-SOPF/
-├── CMakeLists.txt              Build system
+├── CMakeLists.txt              Build system (OpenMP / MPI toggles + MPI CTest)
 ├── include/
 │   ├── types.hpp               Core types, AD enums, Label, AttackPath
-│   ├── graph.hpp               CSR graph representation
-│   ├── algorithms.hpp          BFS, Dijkstra, Pareto search interfaces
-│   └── timer.hpp               Timing and memory utilities
+│   ├── graph.hpp               CSR graph representation + raw CSR builder
+│   ├── algorithms.hpp          Serial, OpenMP, MPI & remediation APIs
+│   └── timer.hpp               Timing and /proc/self/status RSS utilities
 ├── src/
 │   ├── types.cpp               Type conversions and scoring tables
-│   ├── graph.cpp               CSV/binary loading, CSR construction
-│   ├── algorithms.cpp          BFS, Dijkstra, serial Pareto label-setting
-│   ├── timer.cpp               High-resolution timer, stats
-│   └── main.cpp                CLI program
+│   ├── graph.cpp               CSV/binary loading, CSR construction & remove_edge
+│   ├── algorithms.cpp          BFS, Dijkstra, serial Pareto, path validation
+│   ├── algorithms_omp.cpp      OpenMP BSP Pareto search & parallel remediation
+│   ├── algorithms_mpi.cpp      MPI partitioning, BSP exchange, hybrid search & rem.
+│   ├── timer.cpp               High-resolution timer and statistics
+│   └── main.cpp                CLI program with ANSI output and JSON export
 ├── generator/
 │   ├── ad_generator.py         Synthetic AD graph generator
-│   ├── bloodhound_import.py    BloodHound JSON → SOPF CSV converter
+│   ├── bloodhound_import.py    BloodHound JSON -> SOPF CSV converter
 │   ├── scoring_model.py        Severity/detection scoring tables
 │   └── requirements.txt
 ├── tests/
-│   └── test_main.cpp           16-test suite (graph, BFS, Dijkstra, Pareto)
+│   └── test_main.cpp           43-test suite (serial + OpenMP + MPI/hybrid parity)
 ├── benchmarks/
-│   └── benchmark_main.cpp      Timing harness (median of 5 runs)
+│   ├── benchmark_main.cpp      Strong/weak scaling, partition & RSS harness
+│   └── results/                Phase 2 & Phase 3 CSVs and JSON runs
+├── docs/
+│   ├── PHASE2_REPORT.md        Phase 2 OpenMP report & profiling analysis
+│   ├── PHASE3_REPORT.md        Phase 3 MPI + hybrid draft report & CP table
+│   ├── FINAL_REPORT.md         Final v1.0 report (Phases 1-4, sensitivity, CP table)
+│   ├── VIVA_GUIDE.md           Team individual viva preparation Q&A
+│   └── figures/                8 publication vector SVG charts
+├── demo/
+│   ├── sopf_visual_demo.html   Interactive 1M-edge AD path explorer
+│   └── sopf_bh_demo.html       Interactive BloodHound CE SYNTHCORP explorer
+├── examples/bloodhound_sample/ Synthetic SharpHound CE + legacy JSON test fixtures
 ├── scripts/
 │   ├── generate_all.sh         Generate all graph sizes
-│   ├── run_benchmarks.sh       Full benchmark pipeline
-│   └── plot_results.py         Visualization (Pareto, timing, risk heatmap)
-├── data/                       Generated graph data (gitignored)
-└── docs/                       Reports and documentation
+│   ├── run_benchmarks.sh       Full Phase 4 benchmark & sensitivity pipeline
+│   ├── live_demo.sh            Turnkey Phase 4 live demonstration script
+│   ├── plot_results.py         Zero-dependency SVG chart generator
+│   └── render_visual_demo.py   Attack graph SVG + HTML dashboard generator
+└── data/                       Generated graph data (gitignored)
 ```
 
-## Algorithms
+## Algorithms & Parallel Paradigms
 
-| Algorithm | Objective | Complexity | Purpose |
-|-----------|-----------|------------|---------|
-| BFS | Min hops | O(V + E) | Baseline — what BloodHound does |
-| Dijkstra | Min severity | O((V+E) log V) | Min-severity baseline |
-| **Pareto label-setting** | **Min (hops, severity)** | **O(V·E·\|F\|)** | **Full trade-off frontier** |
+| Algorithm | Objective | Paradigm | Implementation |
+|-----------|-----------|----------|----------------|
+| BFS | Min hops | Serial | `bfs_shortest_path()` |
+| Dijkstra | Min severity | Serial | `dijkstra_min_severity()` |
+| Pareto (serial) | Min (hops, severity) | Serial | `serial_pareto_search()` |
+| Pareto (OpenMP) | Min (hops, severity) | Shared memory | `omp_pareto_search()` |
+| **Pareto (MPI + Hybrid)** | **Min (hops, severity)** | **MPI + OpenMP** | `mpi_pareto_search_local()` |
+| **Remediation (Static / Dynamic)** | **Counterfactual exposure** | **MPI + OpenMP** | `evaluate_remediations_mpi()` |
 
-## Scoring Model
+### MPI + Hybrid Parallelisation Strategy
 
-Based on Section 2.5 of the Scope Pack. Each edge has:
-- **Structural severity** (1-5): how dangerous the relationship is
-- **Detection coverage** (0-5): how well-monitored it is
-- **MITRE ATT&CK technique**: mapped for reporting
-
-| Edge Type | Severity | Detection | ATT&CK |
-|-----------|----------|-----------|--------|
-| DCSync | 5 | 4 | T1003.006 |
-| GenericAll | 5 | 2 | T1222.001 |
-| WriteDACL | 5 | 2 | T1222.001 |
-| AdminTo | 4 | 3 | T1078 |
-| ForceChangePassword | 4 | 2 | T1098 |
-| HasSession | 3 | 1 | T1563 |
-| CanRDP | 2 | 3 | T1021.001 |
-| MemberOf | 1 | 0 | — |
+1. **Graph partitioning (`Range`, `Hash`, `Locality`):** Rank 0 loads the graph and distributes only owned vertex CSR slices via `MPI_Scatterv`, supporting contiguous range, modulo hash, and BFS+LDG locality-aware partitioning.
+2. **Intra-rank hybrid parallelism:** Each rank expands its local frontier with OpenMP (`#pragma omp parallel for schedule(dynamic, 64)`) and cache-line-padded spinlocks.
+3. **Boundary label exchange:** Cross-partition candidate labels are packed per destination rank and exchanged each BSP level via `MPI_Alltoall` + `MPI_Alltoallv`, with `MPI_Allreduce` termination detection.
+4. **Distributed backward trace-back:** Only target Pareto labels trace parent pointers hop-by-hop back across ranks via compact `MPI_Allgatherv` queries.
+5. **Load-balanced remediation:** Candidate edge removals compare `Static` modulo splitting against `Dynamic` master-worker scheduling (`MPI_Send`/`MPI_Recv` `MPI_ANY_SOURCE`).
 
 ## Team
 
@@ -146,22 +192,8 @@ Based on Section 2.5 of the Scope Pack. Each edge has:
 
 ## Phase Progress
 
-- [x] **Phase 0** — Scope Pack (v0.0-scope)
-- [x] **Phase 1** — Sequential baseline (v0.1-baseline) ← current
-- [ ] **Phase 2** — OpenMP parallel (v0.2-openmp)
-- [ ] **Phase 3** — MPI + hybrid (v0.3-mpi)
-- [ ] **Phase 4** — Final submission (v1.0-final)
-
-## Branch Strategy
-
-- `main` — protected, always buildable
-- `develop` — integration branch
-- `feature/<name>` — per-component branches
-
-## References
-
-1. SpecterOps, "BloodHound," 2024 — https://bloodhound.specterops.io
-2. Mandow & Sanders, "Parallel Label-Setting Multi-Objective Shortest Path Search," IPDPS 2013
-3. "An Improved Multiobjective Shortest Path Algorithm," C&OR, vol. 125, 2021
-4. MITRE ATT&CK — https://attack.mitre.org
-5. SigmaHQ Sigma Rules — https://github.com/SigmaHQ/sigma
+- [x] **Phase 0** — Scope Pack (`v0.0-scope`)
+- [x] **Phase 1** — Sequential baseline (`v0.1-baseline`)
+- [x] **Phase 2** — OpenMP parallel (`v0.2-openmp`)
+- [x] **Phase 3** — MPI + hybrid + draft report (`v0.3-mpi`)
+- [x] **Phase 4** — Weight sensitivity, BloodHound demo, SVGs, final report & release (`v1.0-final`) ← final
