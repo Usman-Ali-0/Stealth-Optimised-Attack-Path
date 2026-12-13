@@ -161,6 +161,43 @@ uint8_t get_default_detection_coverage(EdgeType type) {
     }
 }
 
+uint8_t get_severity_with_profile(EdgeType type, WeightProfile profile) {
+    uint8_t base = get_default_severity(type);
+    switch (profile) {
+        case WeightProfile::Conservative:
+            // Structural hierarchy facts remain 1; privilege/lateral edges step up (+1, cap 5).
+            if (type == EdgeType::MemberOf || type == EdgeType::Contains) return 1;
+            return static_cast<uint8_t>(std::min<int>(5, static_cast<int>(base) + 1));
+        case WeightProfile::Aggressive:
+            // DCSync remains critical (5); intermediate transitions step down (-1, floor 1).
+            if (type == EdgeType::DCSync) return 5;
+            return static_cast<uint8_t>(std::max<int>(1, static_cast<int>(base) - 1));
+        case WeightProfile::Flat:
+            return 3;
+        case WeightProfile::Default:
+        default:
+            return base;
+    }
+}
+
+const char* weight_profile_to_string(WeightProfile p) {
+    switch (p) {
+        case WeightProfile::Conservative: return "conservative";
+        case WeightProfile::Aggressive:   return "aggressive";
+        case WeightProfile::Flat:         return "flat";
+        case WeightProfile::Default:
+        default:                          return "default";
+    }
+}
+
+WeightProfile string_to_weight_profile(const std::string& s) {
+    std::string low = to_lower(s);
+    if (low == "conservative") return WeightProfile::Conservative;
+    if (low == "aggressive")   return WeightProfile::Aggressive;
+    if (low == "flat")         return WeightProfile::Flat;
+    return WeightProfile::Default;
+}
+
 const char* get_attack_technique_id(EdgeType type) {
     switch (type) {
         case EdgeType::DCSync:              return "T1003.006";

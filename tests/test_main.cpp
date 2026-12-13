@@ -357,6 +357,58 @@ void test_node_finder() {
     ASSERT_EQ(targets[0], 9u);
 }
 
+static void test_weight_profile_scoring() {
+    ASSERT_EQ(get_severity_with_profile(EdgeType::MemberOf, WeightProfile::Conservative), 1);
+    ASSERT_EQ(get_severity_with_profile(EdgeType::AdminTo, WeightProfile::Conservative), 5);
+    ASSERT_EQ(get_severity_with_profile(EdgeType::DCSync, WeightProfile::Aggressive), 5);
+    ASSERT_EQ(get_severity_with_profile(EdgeType::CanRDP, WeightProfile::Aggressive), 1);
+    ASSERT_EQ(get_severity_with_profile(EdgeType::DCSync, WeightProfile::Flat), 3);
+    ASSERT_EQ(get_severity_with_profile(EdgeType::MemberOf, WeightProfile::Flat), 3);
+    ASSERT_TRUE(string_to_weight_profile("CONSERVATIVE") == WeightProfile::Conservative);
+
+    std::string dir = create_test_graph_dir();
+    CSRGraph graph;
+    ASSERT_TRUE(graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv"));
+    ParetoFront f_def = serial_pareto_search(graph, 0, 9);
+    ASSERT_TRUE(f_def.size() >= 2);
+
+    graph.apply_weight_profile(WeightProfile::Flat);
+    ParetoFront f_flat = serial_pareto_search(graph, 0, 9);
+    // Flat weights make cumulative severity strictly proportional to hops -> collapses front to shortest path
+    ASSERT_EQ(f_flat.size(), 1u);
+    ASSERT_EQ(f_flat.paths[0].total_hops, 3u);
+    ASSERT_EQ(f_flat.paths[0].total_severity, 9u);
+}
+
+static void test_bloodhound_target_recognition() {
+    std::string dir = "/tmp/sopf_bh_rec_r" + std::to_string(g_mpi_rank);
+    std::filesystem::create_directories(dir);
+    {
+        std::ofstream nf(dir + "/nodes.csv");
+        nf << "node_id,name,type,tier,attributes_json\n";
+        nf << "0,ALICE.INTERN@CORP.LOCAL,User,2,\"{\"\"is_entry_point\"\": true}\"\n";
+        nf << "1,WS01.CORP.LOCAL,Computer,2,{}\n";
+        nf << "2,DOMAIN ADMINS@CORP.LOCAL,Group,0,{}\n";
+    }
+    {
+        std::ofstream ef(dir + "/edges.csv");
+        ef << "src_id,dst_id,src_name,dst_name,src_type,dst_type,edge_type,severity,detection_coverage,attack_technique,src_tier,dst_tier\n";
+        ef << "0,1,ALICE.INTERN@CORP.LOCAL,WS01.CORP.LOCAL,User,Computer,CanRDP,2,3,T1021.001,2,2\n";
+        ef << "1,2,WS01.CORP.LOCAL,DOMAIN ADMINS@CORP.LOCAL,Computer,Group,WriteDACL,5,2,T1222.001,2,0\n";
+    }
+    CSRGraph g;
+    ASSERT_TRUE(g.load_csv(dir + "/edges.csv", dir + "/nodes.csv"));
+    auto eps = g.find_entry_points();
+    auto das = g.find_domain_admin_targets();
+    ASSERT_EQ(eps.size(), 1u);
+    ASSERT_EQ(eps[0], 0u);
+    ASSERT_EQ(das.size(), 1u);
+    ASSERT_EQ(das[0], 2u);
+    ParetoFront pf = serial_pareto_search(g, eps[0], das[0]);
+    ASSERT_EQ(pf.size(), 1u);
+    ASSERT_EQ(pf.paths[0].total_severity, 7u);
+}
+
 static void verify_front_semantics(const CSRGraph& graph, const ParetoFront& front,
                                    NodeId src, NodeId dst) {
     ASSERT_TRUE(validate_pareto_front(front));
@@ -402,6 +454,8 @@ int main(int argc, char* argv[]) {
     run_test("graph_stats", test_graph_stats);
     run_test("timer", test_timer);
     run_test("node_finder", test_node_finder);
+    run_test("weight_profile_scoring", test_weight_profile_scoring);
+    run_test("bloodhound_target_recognition", test_bloodhound_target_recognition);
 
 #ifdef SOPF_OPENMP_ENABLED
     if (g_mpi_rank == 0) printf(C_BOLD "\n── OpenMP Parallel Tests ──\n\n" C_RESET);
@@ -755,6 +809,24 @@ int main(int argc, char* argv[]) {
             }
         }
     });
+
+    run_test("omp_weight_profile_parity", []() {
+        if (g_mpi_rank != 0) return;
+        std::string dir = create_test_graph_dir();
+        CSRGraph graph;
+        ASSERT_TRUE(graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv"));
+        for (WeightProfile prof : {WeightProfile::Conservative, WeightProfile::Aggressive, WeightProfile::Flat}) {
+            graph.apply_weight_profile(prof);
+            ParetoFront ser = serial_pareto_search(graph, 0, 9);
+            ParetoFront omp = omp_pareto_search(graph, 0, 9, 4);
+            verify_front_semantics(graph, omp, 0, 9);
+            ASSERT_EQ(ser.size(), omp.size());
+            for (size_t i = 0; i < ser.size(); ++i) {
+                ASSERT_EQ(ser.paths[i].total_hops, omp.paths[i].total_hops);
+                ASSERT_EQ(ser.paths[i].total_severity, omp.paths[i].total_severity);
+            }
+        }
+    });
 #endif
 
 #ifdef SOPF_MPI_ENABLED
@@ -982,6 +1054,27 @@ int main(int argc, char* argv[]) {
                         ASSERT_EQ(ser.paths[i].total_hops, mpi_f.paths[i].total_hops);
                         ASSERT_EQ(ser.paths[i].total_severity, mpi_f.paths[i].total_severity);
                     }
+                }
+            }
+        }
+    });
+
+    run_test("mpi_weight_profile_parity", []() {
+        CSRGraph graph;
+        if (g_mpi_rank == 0) {
+            std::string dir = create_test_graph_dir();
+            ASSERT_TRUE(graph.load_csv(dir + "/edges.csv", dir + "/nodes.csv"));
+        }
+        for (WeightProfile prof : {WeightProfile::Conservative, WeightProfile::Aggressive, WeightProfile::Flat}) {
+            if (g_mpi_rank == 0) graph.apply_weight_profile(prof);
+            ParetoFront mpi_f = mpi_pareto_search(graph, 0, 9, PartitionStrategy::Locality, 2);
+            if (g_mpi_rank == 0) {
+                ParetoFront ser = serial_pareto_search(graph, 0, 9);
+                verify_front_semantics(graph, mpi_f, 0, 9);
+                ASSERT_EQ(ser.size(), mpi_f.size());
+                for (size_t i = 0; i < ser.size(); ++i) {
+                    ASSERT_EQ(ser.paths[i].total_hops, mpi_f.paths[i].total_hops);
+                    ASSERT_EQ(ser.paths[i].total_severity, mpi_f.paths[i].total_severity);
                 }
             }
         }

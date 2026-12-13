@@ -27,7 +27,7 @@ SOPF finds the **Pareto-optimal set of attack paths** from an entry point to Dom
                     │     └── main.cpp              CLI & JSON exporter        │
                     │                                                          │
                     │   Validation & Visualization                             │
-                    │     ├── test_main.cpp         39 tests (1R/2R/4R parity) │
+                    │     ├── test_main.cpp         43 tests (1R/2R/4R parity) │
                     │     ├── benchmark_main.cpp    Strong/weak/memory suite   │
                     │     └── plot_results.py       Charts & figures           │
                     │                                                          │
@@ -83,26 +83,37 @@ mpirun --oversubscribe -np 4 ./sopf \
 ctest --output-on-failure    # Runs sopf_tests (1R), sopf_mpi_2r (2R), and sopf_mpi_4r (4R)
 # Or directly:
 ./sopf_tests
-mpirun --oversubscribe -np 4 ./sopf_tests    # 39 tests: 16 serial + 15 OMP + 8 MPI/hybrid
+mpirun --oversubscribe -np 4 ./sopf_tests    # 43 tests: 18 serial + 16 OMP + 9 MPI/hybrid
 ```
 
-### 5. Run Phase 3 scaling benchmarks
+### 5. Run Phase 4 Live Demo, Weight Sensitivity & Visual Dashboard
 
 ```bash
-# Strong scaling + partition quality comparison + static vs dynamic remediation
-mpirun --oversubscribe -np 4 ./sopf_bench \
-  --data-dir ../data --sizes medium,large --threads 1,2 \
-  --partition hash,range,locality --runs 5 --bench-remediation \
-  --output ../benchmarks/results/phase3_4r.csv
+# One-command live demo (43 tests + Serial vs OpenMP vs MPI+Hybrid + BloodHound CE + SVG/HTML)
+bash scripts/live_demo.sh
+
+# Open interactive offline HTML attack-graph dashboards in any browser:
+#   demo/sopf_visual_demo.html   (100K-node / 1M-edge synthetic domain)
+#   demo/sopf_bh_demo.html       (BloodHound CE SYNTHCORP.LOCAL)
+
+# Weight-sensitivity analysis across default, conservative, aggressive, flat (Section 5.4)
+cd build
+./sopf_bench --data-dir ../data --sizes large --source 20992 --single-algo sensitivity \
+  --threads 4 --bench-sensitivity --sensitivity-output ../benchmarks/results/sensitivity.csv
+
+# Run single CLI query under an alternative weight profile
+./sopf --input ../data/large/ --source 20992 --weight-profile conservative --algorithm all --threads 4
 ```
 
-### 6. Import real BloodHound data
+### 6. Import real or sample BloodHound data
 
 ```bash
 cd generator
-python3 bloodhound_import.py --input-dir /path/to/bloodhound/export --output-dir ../data/real_ad
+python3 bloodhound_import.py --input-dir ../examples/bloodhound_sample/ce --output-dir ../data/bh_demo
+# Or single-file legacy JSON:
+# python3 bloodhound_import.py --input-file ../examples/bloodhound_sample/combined_legacy.json --output-dir ../data/bh_demo
 cd ../build
-./sopf --input ../data/real_ad/ --algorithm all --threads 4
+mpirun --oversubscribe -np 2 ./sopf --input ../data/bh_demo/ --algorithm all --threads 2 --partition locality --eval-remediate
 ```
 
 ## Project Structure
@@ -129,17 +140,26 @@ PDC-SOPF/
 │   ├── scoring_model.py        Severity/detection scoring tables
 │   └── requirements.txt
 ├── tests/
-│   └── test_main.cpp           39-test suite (serial + OpenMP + MPI/hybrid parity)
+│   └── test_main.cpp           43-test suite (serial + OpenMP + MPI/hybrid parity)
 ├── benchmarks/
 │   ├── benchmark_main.cpp      Strong/weak scaling, partition & RSS harness
 │   └── results/                Phase 2 & Phase 3 CSVs and JSON runs
 ├── docs/
 │   ├── PHASE2_REPORT.md        Phase 2 OpenMP report & profiling analysis
-│   └── PHASE3_REPORT.md        Phase 3 draft full report + CP mapping table
+│   ├── PHASE3_REPORT.md        Phase 3 MPI + hybrid draft report & CP table
+│   ├── FINAL_REPORT.md         Final v1.0 report (Phases 1-4, sensitivity, CP table)
+│   ├── VIVA_GUIDE.md           Team individual viva preparation Q&A
+│   └── figures/                8 publication vector SVG charts
+├── demo/
+│   ├── sopf_visual_demo.html   Interactive 1M-edge AD path explorer
+│   └── sopf_bh_demo.html       Interactive BloodHound CE SYNTHCORP explorer
+├── examples/bloodhound_sample/ Synthetic SharpHound CE + legacy JSON test fixtures
 ├── scripts/
 │   ├── generate_all.sh         Generate all graph sizes
-│   ├── run_benchmarks.sh       Full benchmark pipeline
-│   └── plot_results.py         Visualization (Pareto, timing, speedup)
+│   ├── run_benchmarks.sh       Full Phase 4 benchmark & sensitivity pipeline
+│   ├── live_demo.sh            Turnkey Phase 4 live demonstration script
+│   ├── plot_results.py         Zero-dependency SVG chart generator
+│   └── render_visual_demo.py   Attack graph SVG + HTML dashboard generator
 └── data/                       Generated graph data (gitignored)
 ```
 
@@ -175,5 +195,5 @@ PDC-SOPF/
 - [x] **Phase 0** — Scope Pack (`v0.0-scope`)
 - [x] **Phase 1** — Sequential baseline (`v0.1-baseline`)
 - [x] **Phase 2** — OpenMP parallel (`v0.2-openmp`)
-- [x] **Phase 3** — MPI + hybrid + draft report (`v0.3-mpi`) ← current
-- [ ] **Phase 4** — Final submission, sensitivity & demo (`v1.0-final`)
+- [x] **Phase 3** — MPI + hybrid + draft report (`v0.3-mpi`)
+- [x] **Phase 4** — Weight sensitivity, BloodHound demo, SVGs, final report & release (`v1.0-final`) ← final

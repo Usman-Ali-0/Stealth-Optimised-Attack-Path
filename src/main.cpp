@@ -106,6 +106,16 @@ static void print_path(const CSRGraph& graph, const AttackPath& path,
         if (i + 1 < path.nodes.size()) {
             if (i < path.edge_types.size()) {
                 uint8_t sev = get_default_severity(path.edge_types[i]);
+                NodeId u = path.nodes[i];
+                NodeId v = path.nodes[i + 1];
+                if (u < graph.num_nodes()) {
+                    for (uint32_t ei = graph.out_begin(u); ei < graph.out_end(u); ++ei) {
+                        if (graph.col(ei) == v && graph.edge_type(ei) == path.edge_types[i]) {
+                            sev = graph.edge_severity(ei);
+                            break;
+                        }
+                    }
+                }
                 printf(" %s─[%s sev:%u]─>%s ",
                        C_GRAY, edge_type_to_string(path.edge_types[i]), sev, C_RESET);
             } else {
@@ -188,6 +198,8 @@ static void print_timing(const std::string& algo, double ms) {
 
 static void write_results_json(const std::string& path,
                                const CSRGraph& graph,
+                               NodeId source, NodeId target,
+                               WeightProfile weight_profile,
                                const AttackPath& bfs_path,
                                const AttackPath& dijk_path,
                                const ParetoFront& front,
@@ -207,15 +219,46 @@ static void write_results_json(const std::string& path,
         s += "\"severity\":" + std::to_string(p.total_severity) + ",";
         s += "\"coverage\":" + std::to_string(p.total_detection_coverage) + ",";
         s += "\"risk\":" + std::to_string(p.risk_score) + ",";
-        s += "\"nodes\":[";
+        s += "\"node_ids\":[";
+        for (size_t i = 0; i < p.nodes.size(); ++i) {
+            if (i > 0) s += ",";
+            s += std::to_string(p.nodes[i]);
+        }
+        s += "],\"nodes\":[";
         for (size_t i = 0; i < p.nodes.size(); ++i) {
             if (i > 0) s += ",";
             s += "\"" + graph.node(p.nodes[i]).name + "\"";
+        }
+        s += "],\"node_tiers\":[";
+        for (size_t i = 0; i < p.nodes.size(); ++i) {
+            if (i > 0) s += ",";
+            s += "\"" + std::string(tier_to_string(graph.node(p.nodes[i]).tier)) + "\"";
+        }
+        s += "],\"node_types\":[";
+        for (size_t i = 0; i < p.nodes.size(); ++i) {
+            if (i > 0) s += ",";
+            s += "\"" + std::string(node_type_to_string(graph.node(p.nodes[i]).type)) + "\"";
         }
         s += "],\"edge_types\":[";
         for (size_t i = 0; i < p.edge_types.size(); ++i) {
             if (i > 0) s += ",";
             s += "\"" + std::string(edge_type_to_string(p.edge_types[i])) + "\"";
+        }
+        s += "],\"edge_severities\":[";
+        for (size_t i = 0; i < p.edge_types.size(); ++i) {
+            if (i > 0) s += ",";
+            uint8_t sev = get_default_severity(p.edge_types[i]);
+            if (i + 1 < p.nodes.size()) {
+                NodeId u = p.nodes[i];
+                NodeId v = p.nodes[i + 1];
+                for (uint32_t ei = graph.out_begin(u); ei < graph.out_end(u); ++ei) {
+                    if (graph.col(ei) == v && graph.edge_type(ei) == p.edge_types[i]) {
+                        sev = graph.edge_severity(ei);
+                        break;
+                    }
+                }
+            }
+            s += std::to_string(sev);
         }
         s += "],\"attack_techniques\":[";
         for (size_t i = 0; i < p.attack_techniques.size(); ++i) {
@@ -228,7 +271,10 @@ static void write_results_json(const std::string& path,
 
     f << "{\n";
     f << "  \"graph\": {\"nodes\": " << graph.num_nodes()
-      << ", \"edges\": " << graph.num_edges() << "},\n";
+      << ", \"edges\": " << graph.num_edges()
+      << ", \"weight_profile\": \"" << weight_profile_to_string(weight_profile) << "\""
+      << ", \"source\": {\"id\": " << source << ", \"name\": \"" << graph.node(source).name << "\"}"
+      << ", \"target\": {\"id\": " << target << ", \"name\": \"" << graph.node(target).name << "\"}},\n";
     f << "  \"timing\": {\"bfs_ms\": " << bfs_ms
       << ", \"dijkstra_ms\": " << dijk_ms
       << ", \"pareto_ms\": " << pareto_ms
@@ -298,6 +344,7 @@ static void print_usage(const char* prog) {
     printf("  --threads <n>             Number of OpenMP threads per rank (default: auto)\n");
     printf("  --partition <strategy>    MPI partition: hash, range, locality (default: hash)\n");
     printf("  --remediate-mode <mode>   MPI remediation load balance: static, dynamic (default: dynamic)\n");
+    printf("  --weight-profile <name>   Severity profile: default, conservative, aggressive, flat\n");
     printf("  --output <path>           Write results JSON to file\n");
     printf("  --verbose                 Verbose output\n");
     printf("  --stats                   Print graph statistics\n");
@@ -323,6 +370,7 @@ int main(int argc, char* argv[]) {
     std::string algorithm = "all";
     std::string partition_str = "hash";
     std::string rem_mode_str = "dynamic";
+    std::string weight_profile_str;
     std::string output_path;
     int num_runs = 5;
     int num_threads = 0;
@@ -344,6 +392,7 @@ int main(int argc, char* argv[]) {
         else if (strcmp(argv[i], "--algorithm") == 0 && i + 1 < argc) algorithm = argv[++i];
         else if (strcmp(argv[i], "--partition") == 0 && i + 1 < argc) partition_str = argv[++i];
         else if (strcmp(argv[i], "--remediate-mode") == 0 && i + 1 < argc) rem_mode_str = argv[++i];
+        else if (strcmp(argv[i], "--weight-profile") == 0 && i + 1 < argc) weight_profile_str = argv[++i];
         else if (strcmp(argv[i], "--output") == 0 && i + 1 < argc) output_path = argv[++i];
         else if (strcmp(argv[i], "--runs") == 0 && i + 1 < argc) {
             num_runs = std::stoi(argv[++i]);
@@ -370,6 +419,8 @@ int main(int argc, char* argv[]) {
 
     PartitionStrategy part_strategy = string_to_partition_strategy(partition_str);
     bool dynamic_remediation = (rem_mode_str != "static");
+    bool has_weight_profile = !weight_profile_str.empty();
+    WeightProfile weight_profile = string_to_weight_profile(weight_profile_str);
 
     if (mpi_rank == 0) print_banner();
 
@@ -425,7 +476,13 @@ int main(int argc, char* argv[]) {
         load_ms = t.stop();
 
         if (load_ok) {
-            printf("  %sGraph loaded on rank 0 in %.3f ms%s\n", C_GREEN, load_ms, C_RESET);
+            if (has_weight_profile) {
+                graph.apply_weight_profile(weight_profile);
+            }
+            printf("  %sGraph loaded on rank 0 in %.3f ms%s%s\n", C_GREEN, load_ms,
+                   has_weight_profile ? (std::string(" (weight-profile=") +
+                   weight_profile_to_string(weight_profile) + ")").c_str() : "",
+                   C_RESET);
             if (show_stats) graph.print_stats();
 
             if (!source_str.empty()) {
@@ -489,17 +546,47 @@ int main(int argc, char* argv[]) {
     bool serial_mpi_match = true;
     MpiParetoStats mpi_stats;
 
-    bool run_bfs    = (algorithm == "all" || algorithm == "bfs");
-    bool run_dijk   = (algorithm == "all" || algorithm == "dijkstra");
-    bool run_pareto = (algorithm == "all" || algorithm == "pareto");
-    bool run_omp    = false;
-    bool run_mpi    = false;
+    bool run_bfs = false, run_dijk = false, run_pareto = false;
+    bool run_omp = false, run_mpi = false;
+    {
+        std::string cur;
+        std::string list = algorithm + ",";
+        for (char c : list) {
+            if (c == ',') {
+                if (cur == "all") {
+                    run_bfs = run_dijk = run_pareto = true;
 #ifdef SOPF_OPENMP_ENABLED
-    run_omp = (algorithm == "all" || algorithm == "omp" || algorithm == "pareto_omp");
+                    run_omp = true;
 #endif
 #ifdef SOPF_MPI_ENABLED
-    run_mpi = (algorithm == "all" || algorithm == "mpi" || algorithm == "hybrid" || algorithm == "pareto_mpi");
+                    run_mpi = true;
 #endif
+                } else if (cur == "bfs") {
+                    run_bfs = true;
+                } else if (cur == "dijkstra") {
+                    run_dijk = true;
+                } else if (cur == "pareto" || cur == "serial") {
+                    run_pareto = true;
+                } else if (cur == "omp" || cur == "pareto_omp") {
+#ifdef SOPF_OPENMP_ENABLED
+                    run_omp = true;
+#endif
+                } else if (cur == "mpi" || cur == "hybrid" || cur == "pareto_mpi") {
+#ifdef SOPF_MPI_ENABLED
+                    run_mpi = true;
+#endif
+                } else if (!cur.empty()) {
+                    if (mpi_rank == 0) {
+                        fprintf(stderr, "Unknown algorithm token: %s\n", cur.c_str());
+                    }
+                    return 1;
+                }
+                cur.clear();
+            } else {
+                cur += c;
+            }
+        }
+    }
 
     // Rank 0 single-node baselines (BFS, Dijkstra, Serial Pareto, OpenMP Pareto)
     if (mpi_rank == 0) {
@@ -762,7 +849,8 @@ int main(int argc, char* argv[]) {
         if (mpi_size > 1) printf("  Sum ranks peak RSS:  %10zu KB\n", sum_rank_peak);
 
         if (!output_path.empty()) {
-            write_results_json(output_path, graph, bfs_path, dijk_path, best_front, rems,
+            write_results_json(output_path, graph, source, target, weight_profile,
+                               bfs_path, dijk_path, best_front, rems,
                                bfs_ms, dijk_ms, pareto_ms, omp_pareto_ms, mpi_pareto_ms,
                                num_threads, mpi_size, mpi_stats,
                                run_omp, run_mpi, serial_omp_match, serial_mpi_match);

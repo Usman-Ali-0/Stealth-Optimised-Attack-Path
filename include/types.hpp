@@ -169,16 +169,27 @@ struct Remediation {
     std::string description;
 };
 
-// ── String conversion utilities ─────────────────────────────────────────────
-const char* node_type_to_string(NodeType t);
-const char* edge_type_to_string(EdgeType t);
-const char* tier_to_string(Tier t);
-NodeType    string_to_node_type(const std::string& s);
-EdgeType    string_to_edge_type(const std::string& s);
-Tier        string_to_tier(const std::string& s);
+// ── Weight sensitivity profiles (Scope Pack Section 5.4) ────────────────────
+enum class WeightProfile : uint8_t {
+    Default      = 0,
+    Conservative = 1,
+    Aggressive   = 2,
+    Flat         = 3
+};
 
-// ── Default scoring lookups ─────────────────────────────────────────────────
+// ── String conversion utilities ─────────────────────────────────────────────
+const char*   node_type_to_string(NodeType t);
+const char*   edge_type_to_string(EdgeType t);
+const char*   tier_to_string(Tier t);
+const char*   weight_profile_to_string(WeightProfile p);
+NodeType      string_to_node_type(const std::string& s);
+EdgeType      string_to_edge_type(const std::string& s);
+Tier          string_to_tier(const std::string& s);
+WeightProfile string_to_weight_profile(const std::string& s);
+
+// ── Default & alternative scoring lookups ───────────────────────────────────
 uint8_t     get_default_severity(EdgeType type);
+uint8_t     get_severity_with_profile(EdgeType type, WeightProfile profile);
 uint8_t     get_default_detection_coverage(EdgeType type);
 const char* get_attack_technique_id(EdgeType type);
 

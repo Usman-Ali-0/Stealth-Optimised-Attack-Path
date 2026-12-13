@@ -76,9 +76,12 @@ public:
     Stats compute_stats() const;
     void  print_stats() const;
 
-    // ── Edge removal for remediation analysis ───────────────────────────────
+    // ── Edge removal & weight overrides ─────────────────────────────────────
     /// Return a copy of this graph with the specified edge removed.
     CSRGraph remove_edge(NodeId src, NodeId dst, EdgeType type) const;
+
+    /// Override edge severities in-place using a named WeightProfile (for sensitivity tests).
+    void apply_weight_profile(WeightProfile profile);
 
     /// Raw data access (for parallel algorithms) ───────────────────────────
     const uint32_t* row_ptr_data()      const { return row_ptr_.data(); }

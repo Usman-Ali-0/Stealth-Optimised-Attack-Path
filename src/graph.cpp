@@ -5,6 +5,7 @@
 #include "graph.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -15,7 +16,29 @@
 
 namespace sopf {
 
-// ── CSV Parsing Helpers ─────────────────────────────────────────────────────
+// ── CSV & BloodHound Attribute Helpers ──────────────────────────────────────
+
+static bool parse_json_bool_attr(const std::string& attrs, const char* key) {
+    size_t pos = attrs.find(key);
+    if (pos == std::string::npos) return false;
+    size_t colon = attrs.find(':', pos);
+    if (colon == std::string::npos) return false;
+    size_t val = colon + 1;
+    while (val < attrs.size() && (attrs[val] == ' ' || attrs[val] == '\t')) ++val;
+    return attrs.compare(val, 4, "true") == 0;
+}
+
+static bool is_domain_admin_name(const std::string& name) {
+    if (name == "Domain Admins" || name == "DOMAIN_ADMIN_TARGET" ||
+        name == "Enterprise Admins") {
+        return true;
+    }
+    std::string upper = name;
+    std::transform(upper.begin(), upper.end(), upper.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return upper == "DOMAIN ADMINS" || upper.rfind("DOMAIN ADMINS@", 0) == 0 ||
+           upper == "ENTERPRISE ADMINS" || upper.rfind("ENTERPRISE ADMINS@", 0) == 0;
+}
 
 static std::vector<std::string> split_csv_line(const std::string& line) {
     std::vector<std::string> fields;
@@ -64,24 +87,12 @@ bool CSRGraph::load_csv(const std::string& edges_csv_path,
                 // Parse optional JSON attributes in column 5 (entry points, DA)
                 if (fields.size() > 4 && !fields[4].empty()) {
                     const std::string& attrs = fields[4];
-                    size_t ep_pos = attrs.find("is_entry_point");
-                    if (ep_pos != std::string::npos) {
-                        size_t colon = attrs.find(':', ep_pos);
-                        if (colon != std::string::npos) {
-                            size_t val = colon + 1;
-                            while (val < attrs.size() &&
-                                   (attrs[val] == ' ' || attrs[val] == '\t')) {
-                                ++val;
-                            }
-                            if (attrs.compare(val, 4, "true") == 0) {
-                                n.is_entry_point = true;
-                            }
-                        }
-                    }
+                    if (parse_json_bool_attr(attrs, "is_entry_point")) n.is_entry_point = true;
+                    if (parse_json_bool_attr(attrs, "is_domain_admin")) n.is_domain_admin = true;
                 }
 
-                // Check for Domain Admin
-                if (n.name == "Domain Admins" || n.name == "DOMAIN_ADMIN_TARGET") {
+                // Check for Domain Admin (including BloodHound USER@DOMAIN forms)
+                if (is_domain_admin_name(n.name)) {
                     n.is_domain_admin = true;
                 }
 
@@ -124,7 +135,7 @@ bool CSRGraph::load_csv(const std::string& edges_csv_path,
             n.name = fields.size() > 2 ? fields[2] : "node_" + std::to_string(e.src);
             n.type = fields.size() > 4 ? string_to_node_type(fields[4]) : NodeType::Unknown;
             n.tier = fields.size() > 10 ? string_to_tier(fields[10]) : Tier::Unknown;
-            if (n.name == "Domain Admins") n.is_domain_admin = true;
+            if (is_domain_admin_name(n.name)) n.is_domain_admin = true;
             node_map[e.src] = n;
         }
         if (node_map.find(e.dst) == node_map.end()) {
@@ -133,7 +144,7 @@ bool CSRGraph::load_csv(const std::string& edges_csv_path,
             n.name = fields.size() > 3 ? fields[3] : "node_" + std::to_string(e.dst);
             n.type = fields.size() > 5 ? string_to_node_type(fields[5]) : NodeType::Unknown;
             n.tier = fields.size() > 11 ? string_to_tier(fields[11]) : Tier::Unknown;
-            if (n.name == "Domain Admins") n.is_domain_admin = true;
+            if (is_domain_admin_name(n.name)) n.is_domain_admin = true;
             node_map[e.dst] = n;
         }
 
@@ -332,12 +343,10 @@ std::vector<NodeId> CSRGraph::find_domain_admin_targets() const {
             targets.push_back(static_cast<NodeId>(i));
         }
     }
-    // Fallback: search by name
+    // Fallback: search by name (including BloodHound USER@DOMAIN conventions)
     if (targets.empty()) {
         for (size_t i = 0; i < nodes_.size(); ++i) {
-            const auto& name = nodes_[i].name;
-            if (name == "Domain Admins" || name == "DOMAIN_ADMIN_TARGET" ||
-                name == "Enterprise Admins") {
+            if (is_domain_admin_name(nodes_[i].name)) {
                 targets.push_back(static_cast<NodeId>(i));
             }
         }
@@ -475,6 +484,12 @@ void CSRGraph::build_from_raw(size_t n_nodes,
         nodes_[i].name = "node_" + std::to_string(i);
     }
     name_to_id_.clear();
+}
+
+void CSRGraph::apply_weight_profile(WeightProfile profile) {
+    for (size_t i = 0; i < num_edges_; ++i) {
+        edge_severity_[i] = get_severity_with_profile(edge_types_[i], profile);
+    }
 }
 
 }  // namespace sopf

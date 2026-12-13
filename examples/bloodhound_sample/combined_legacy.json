@@ -1,0 +1,951 @@
+{
+  "data": [
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1001",
+      "Properties": {
+        "name": "ALICE.INTERN@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1001",
+        "type": "User",
+        "is_entry_point": true,
+        "enabled": true,
+        "department": "Intern"
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1002",
+      "Properties": {
+        "name": "TIER0_HELPDESK@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1002",
+        "type": "User",
+        "enabled": true,
+        "department": "Helpdesk"
+      },
+      "Aces": [
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-1001",
+          "PrincipalType": "User",
+          "RightName": "ForceChangePassword",
+          "IsInherited": false
+        }
+      ],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1003",
+      "Properties": {
+        "name": "SQL_DBA@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1003",
+        "type": "User",
+        "enabled": true,
+        "department": "Database"
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1004",
+      "Properties": {
+        "name": "DEV_LEAD@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1004",
+        "type": "User",
+        "enabled": true,
+        "department": "Engineering"
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1005",
+      "Properties": {
+        "name": "BOB.ANALYST@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1005",
+        "type": "User",
+        "is_entry_point": true,
+        "enabled": true,
+        "department": "Finance"
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1006",
+      "Properties": {
+        "name": "SVC_BACKUP@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1006",
+        "type": "User",
+        "enabled": true,
+        "hasspn": true,
+        "department": "ServiceAccounts"
+      },
+      "Aces": [
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-1005",
+          "PrincipalType": "User",
+          "RightName": "GenericWrite",
+          "IsInherited": false
+        }
+      ],
+      "AllowedToDelegate": [
+        "S-1-5-21-998877665-1122334455-5566778899-1204"
+      ]
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1007",
+      "Properties": {
+        "name": "USER_07@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1007",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1008",
+      "Properties": {
+        "name": "USER_08@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1008",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1009",
+      "Properties": {
+        "name": "USER_09@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1009",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1010",
+      "Properties": {
+        "name": "USER_10@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1010",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1011",
+      "Properties": {
+        "name": "USER_11@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1011",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1012",
+      "Properties": {
+        "name": "USER_12@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1012",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1013",
+      "Properties": {
+        "name": "USER_13@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1013",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1014",
+      "Properties": {
+        "name": "USER_14@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1014",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1015",
+      "Properties": {
+        "name": "USER_15@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1015",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1016",
+      "Properties": {
+        "name": "USER_16@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1016",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1017",
+      "Properties": {
+        "name": "USER_17@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1017",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1018",
+      "Properties": {
+        "name": "USER_18@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1018",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1019",
+      "Properties": {
+        "name": "USER_19@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1019",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1020",
+      "Properties": {
+        "name": "USER_20@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1020",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1021",
+      "Properties": {
+        "name": "USER_21@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1021",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1022",
+      "Properties": {
+        "name": "USER_22@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1022",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1023",
+      "Properties": {
+        "name": "USER_23@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1023",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1024",
+      "Properties": {
+        "name": "USER_24@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1024",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1025",
+      "Properties": {
+        "name": "USER_25@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1025",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1026",
+      "Properties": {
+        "name": "USER_26@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1026",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1027",
+      "Properties": {
+        "name": "USER_27@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1027",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1028",
+      "Properties": {
+        "name": "USER_28@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1028",
+        "type": "User",
+        "enabled": true,
+        "tier": 2
+      },
+      "Aces": [],
+      "AllowedToDelegate": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-512",
+      "Properties": {
+        "name": "DOMAIN ADMINS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-512",
+        "type": "Group",
+        "highvalue": true
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1101",
+          "MemberType": "Group"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1106",
+          "MemberType": "Group"
+        }
+      ],
+      "Aces": [
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-1002",
+          "PrincipalType": "User",
+          "RightName": "WriteDacl",
+          "IsInherited": false
+        },
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-1003",
+          "PrincipalType": "User",
+          "RightName": "AddMember",
+          "IsInherited": false
+        },
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-1006",
+          "PrincipalType": "User",
+          "RightName": "GenericAll",
+          "IsInherited": false
+        }
+      ]
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-519",
+      "Properties": {
+        "name": "ENTERPRISE ADMINS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-519",
+        "type": "Group",
+        "highvalue": true
+      },
+      "Members": [],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1101",
+      "Properties": {
+        "name": "PRIV_INFRA_OPS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1101",
+        "type": "Group",
+        "tier": 1
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1004",
+          "MemberType": "User"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1102",
+      "Properties": {
+        "name": "LEGACY_HELP_USERS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1102",
+        "type": "Group",
+        "tier": 2
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1001",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1005",
+          "MemberType": "User"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1103",
+      "Properties": {
+        "name": "APP_OPERATORS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1103",
+        "type": "Group",
+        "tier": 2
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1102",
+          "MemberType": "Group"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1104",
+      "Properties": {
+        "name": "AUDIT_READERS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1104",
+        "type": "Group",
+        "tier": 1
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1103",
+          "MemberType": "Group"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1105",
+      "Properties": {
+        "name": "SERVER_DELEGATES@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1105",
+        "type": "Group",
+        "tier": 1
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1104",
+          "MemberType": "Group"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1106",
+      "Properties": {
+        "name": "AD_TIER0_SHADOW@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1106",
+        "type": "Group",
+        "tier": 1
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1105",
+          "MemberType": "Group"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+      "Properties": {
+        "name": "WORKSTATION_ADMINS@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1107",
+        "type": "Group",
+        "tier": 1
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1005",
+          "MemberType": "User"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1108",
+      "Properties": {
+        "name": "FINANCE_STAFF@SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1108",
+        "type": "Group",
+        "tier": 2
+      },
+      "Members": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1007",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1008",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1009",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1010",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1011",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1012",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1013",
+          "MemberType": "User"
+        },
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1014",
+          "MemberType": "User"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1201",
+      "Properties": {
+        "name": "DC01.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1201",
+        "type": "Computer",
+        "isdc": true,
+        "operatingsystem": "Windows Server 2022 Datacenter"
+      },
+      "LocalAdmins": [],
+      "RemoteDesktopUsers": [],
+      "Sessions": [],
+      "Aces": [
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-512",
+          "PrincipalType": "Group",
+          "RightName": "DCSync",
+          "IsInherited": false
+        }
+      ]
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1202",
+      "Properties": {
+        "name": "JUMPBOX01.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1202",
+        "type": "Computer",
+        "operatingsystem": "Windows Server 2019 Standard"
+      },
+      "LocalAdmins": [],
+      "RemoteDesktopUsers": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1001",
+          "MemberType": "User"
+        }
+      ],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1003",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1202"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1203",
+      "Properties": {
+        "name": "WS_DEV04.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1203",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [],
+      "RemoteDesktopUsers": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1001",
+          "MemberType": "User"
+        }
+      ],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1004",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1203"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1204",
+      "Properties": {
+        "name": "SQL01.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1204",
+        "type": "Computer",
+        "operatingsystem": "Windows Server 2019 Standard"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1003",
+          "MemberType": "User"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1006",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1204"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1205",
+      "Properties": {
+        "name": "FILES01.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1205",
+        "type": "Computer",
+        "operatingsystem": "Windows Server 2022 Standard"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1002",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1205"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1206",
+      "Properties": {
+        "name": "WS_206.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1206",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1027",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1206"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1207",
+      "Properties": {
+        "name": "WS_207.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1207",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1010",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1207"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1208",
+      "Properties": {
+        "name": "WS_208.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1208",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1007",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1208"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1209",
+      "Properties": {
+        "name": "WS_209.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1209",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1015",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1209"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1210",
+      "Properties": {
+        "name": "WS_210.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1210",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1014",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1210"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1211",
+      "Properties": {
+        "name": "WS_211.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1211",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1014",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1211"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1212",
+      "Properties": {
+        "name": "WS_212.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1212",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1011",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1212"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1213",
+      "Properties": {
+        "name": "WS_213.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1213",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1010",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1213"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1214",
+      "Properties": {
+        "name": "WS_214.SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899-1214",
+        "type": "Computer",
+        "operatingsystem": "Windows 11 Enterprise"
+      },
+      "LocalAdmins": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1107",
+          "MemberType": "Group"
+        }
+      ],
+      "RemoteDesktopUsers": [],
+      "Sessions": [
+        {
+          "UserId": "S-1-5-21-998877665-1122334455-5566778899-1028",
+          "ComputerId": "S-1-5-21-998877665-1122334455-5566778899-1214"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899",
+      "Properties": {
+        "name": "SYNTHCORP.LOCAL",
+        "objectid": "S-1-5-21-998877665-1122334455-5566778899",
+        "type": "Domain",
+        "highvalue": true
+      },
+      "ChildObjects": [
+        {
+          "ObjectIdentifier": "OU-SYNTHCORP-WORKSTATIONS"
+        }
+      ],
+      "Links": [
+        {
+          "GUID": "GPO-SYNTHCORP-BASELINE"
+        }
+      ],
+      "Aces": [
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-512",
+          "RightName": "GetChanges"
+        },
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-512",
+          "RightName": "GetChangesAll"
+        }
+      ]
+    },
+    {
+      "ObjectIdentifier": "OU-SYNTHCORP-WORKSTATIONS",
+      "Properties": {
+        "name": "WORKSTATIONS@SYNTHCORP.LOCAL",
+        "objectid": "OU-SYNTHCORP-WORKSTATIONS",
+        "type": "OU"
+      },
+      "ChildObjects": [
+        {
+          "ObjectIdentifier": "S-1-5-21-998877665-1122334455-5566778899-1203"
+        }
+      ],
+      "Links": [
+        {
+          "GUID": "GPO-SYNTHCORP-BASELINE"
+        }
+      ],
+      "Aces": []
+    },
+    {
+      "ObjectIdentifier": "GPO-SYNTHCORP-BASELINE",
+      "Properties": {
+        "name": "BASELINE_POLICY@SYNTHCORP.LOCAL",
+        "objectid": "GPO-SYNTHCORP-BASELINE",
+        "type": "GPO"
+      },
+      "Aces": [
+        {
+          "PrincipalSID": "S-1-5-21-998877665-1122334455-5566778899-1101",
+          "RightName": "WriteOwner"
+        }
+      ]
+    }
+  ]
+}
