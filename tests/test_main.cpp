@@ -778,11 +778,10 @@ int main(int argc, char* argv[]) {
     // Test: real generated datasets parity across entry points (tiny + small)
     run_test("omp_generated_datasets_parity", []() {
         for (const char* ds : {"tiny", "small"}) {
-            std::string base = std::string("../data/") + ds;
-            if (!std::filesystem::exists(base + "/edges.csv")) {
-                base = std::string("data/") + ds;
-            }
-            if (!std::filesystem::exists(base + "/edges.csv")) continue;
+            std::string base = std::string(SOPF_TEST_DATA_DIR) + "/" + ds;
+            for (const char* file : {"/edges.csv", "/nodes.csv"})
+                if (!std::filesystem::is_regular_file(base + file))
+                    throw std::runtime_error("Missing test fixture: " + base + file);
 
             CSRGraph graph;
             ASSERT_TRUE(graph.load_csv(base + "/edges.csv", base + "/nodes.csv"));
@@ -1019,21 +1018,25 @@ int main(int argc, char* argv[]) {
             std::vector<NodeId> eps;
             NodeId dst = 0;
             int has_data = 0;
+            std::string base = std::string(SOPF_TEST_DATA_DIR) + "/" + ds;
             if (g_mpi_rank == 0) {
-                std::string base = std::string("../data/") + ds;
-                if (!std::filesystem::exists(base + "/edges.csv")) base = std::string("data/") + ds;
-                if (std::filesystem::exists(base + "/edges.csv")) {
-                    ASSERT_TRUE(graph.load_csv(base + "/edges.csv", base + "/nodes.csv"));
+                try {
+                    if (!std::filesystem::is_regular_file(base + "/edges.csv") ||
+                        !std::filesystem::is_regular_file(base + "/nodes.csv") ||
+                        !graph.load_csv(base + "/edges.csv", base + "/nodes.csv"))
+                        throw std::runtime_error("Missing or unreadable fixture");
                     eps = graph.find_entry_points();
                     auto targets = graph.find_domain_admin_targets();
                     ASSERT_TRUE(!eps.empty());
                     ASSERT_TRUE(!targets.empty());
                     dst = targets[0];
                     has_data = 1;
+                } catch (const std::exception& e) {
+                    fprintf(stderr, "%s: %s\n", base.c_str(), e.what());
                 }
             }
             MPI_Bcast(&has_data, 1, MPI_INT, 0, MPI_COMM_WORLD);
-            if (!has_data) continue;
+            if (!has_data) throw std::runtime_error("Invalid test fixture: " + base);
             MPI_Bcast(&dst, 1, MPI_UINT32_T, 0, MPI_COMM_WORLD);
 
             LocalCSRPartition part = mpi_scatter_partition(

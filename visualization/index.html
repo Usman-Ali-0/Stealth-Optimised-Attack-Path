@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SOPF — Parallel Multi-Objective AD Security Analyzer</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Vertical Navigation Sidebar (Clean Light Theme) -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+      <div class="sidebar-top">
+        <div class="brand-row">
+          <div class="brand-mark" aria-hidden="true">SP</div>
+          <div class="brand-text">
+            <span class="brand-title">SOPF</span>
+            <span class="brand-sub">AD Analyzer</span>
+          </div>
+        </div>
+        <button class="sidebar-toggle" id="sidebarToggle" title="Expand or collapse sidebar" aria-label="Toggle sidebar">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>
+        </button>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="overview" title="Overview Dashboard">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+          <span class="nav-label">Overview</span>
+        </button>
+        <button class="nav-item" data-view="charts" title="Pareto Curve & Scaling Campaigns">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 4 3 5-7"/></svg>
+          <span class="nav-label">Pareto &amp; Scaling</span>
+        </button>
+        <button class="nav-item" data-view="remediation" title="Remediations & Graph Stats">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          <span class="nav-label">Remediations</span>
+        </button>
+        <button class="nav-item" data-view="console" title="Exact CLI Console & JSON">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <span class="nav-label">CLI Output</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <button class="nav-item" id="btnOpenImportModal" title="Generate Custom AD Graph or Import BloodHound JSON">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span class="nav-label">Custom / BH Import</span>
+        </button>
+        <button class="nav-item" id="btnRunTestsSide" title="Run CTest Parity Suite (43 tests)">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span class="nav-label">Verify Tests (43)</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Shell -->
+    <div class="main-shell">
+      <!-- Top Horizontal Header Bar -->
+      <header class="topbar">
+        <div class="topbar-tabs" role="tablist">
+          <button class="top-tab active" data-view="overview">Overview</button>
+          <button class="top-tab" data-view="charts">Pareto &amp; Benchmarks</button>
+          <button class="top-tab" data-view="remediation">Remediations &amp; Stats</button>
+          <button class="top-tab" data-view="console">Exact CLI Transcript</button>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="status-pill" id="engineStatusPill">
+            <span class="status-dot ready" id="engineStatusDot"></span>
+            <span id="engineStatusText">C++ Engine Ready</span>
+          </span>
+          <button class="btn btn-outline" id="btnTopImport">+ Custom Graph / BH</button>
+          <button class="btn btn-outline" id="btnRunTestsTop">Run CTest (43/43)</button>
+          <button class="btn btn-primary" id="btnRunAnalysis">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+            Run Analysis
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace Body -->
+      <main class="workspace">
+        <!-- Page Title Row -->
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">Dashboard</h1>
+            <p class="page-subtitle" id="activeRunMeta">
+              Active Directory Multi-Objective Security Path Analyzer — Serial, OpenMP &amp; MPI Hybrid
+            </p>
+          </div>
+          <div class="page-head-pills">
+            <span class="meta-badge" id="hwBadge">CPU Cores: detecting...</span>
+            <button class="btn-link" id="btnToggleConfig" type="button">Hide Configuration</button>
+          </div>
+        </div>
+
+        <!-- Execution Configuration Card (OpenMP Threads, MPI Ranks, Hybrid Threads/Rank, Dataset, Source, Options) -->
+        <section class="card config-card" id="configCard">
+          <div class="config-grid">
+            <!-- Column 1: Dataset & Entry Point -->
+            <div class="cfg-block">
+              <div class="cfg-title">Graph Dataset &amp; Query Endpoints</div>
+              <div class="field-row">
+                <label class="field">
+                  <span>Dataset</span>
+                  <select id="selDataset"></select>
+                </label>
+                <label class="field">
+                  <span>Weight Profile</span>
+                  <select id="selWeightProfile">
+                    <option value="default" selected>Default (Scope Pack Sec 2.5)</option>
+                    <option value="conservative">Conservative (+1 priv edges)</option>
+                    <option value="aggressive">Aggressive (-1 non-DCSync)</option>
+                    <option value="flat">Flat (Uniform sev = 3)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>Source Entry Point (--source)</span>
+                  <select id="selSource"></select>
+                </label>
+                <label class="field">
+                  <span>Custom ID / Name Override</span>
+                  <input type="text" id="inpSourceCustom" placeholder="Auto from dropdown (e.g. 20992)" />
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>Target Asset (--target)</span>
+                  <select id="selTarget"></select>
+                </label>
+                <label class="field">
+                  <span>Algorithms</span>
+                  <div class="algo-checks" id="algoChecks">
+                    <label class="chip-check"><input type="checkbox" value="bfs" checked /> BFS</label>
+                    <label class="chip-check"><input type="checkbox" value="dijkstra" checked /> Dijkstra</label>
+                    <label class="chip-check"><input type="checkbox" value="pareto" checked /> Serial</label>
+                    <label class="chip-check"><input type="checkbox" value="omp" checked /> OpenMP</label>
+                    <label class="chip-check"><input type="checkbox" value="mpi" checked /> MPI+Hybrid</label>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Column 2: OpenMP Shared-Memory Controls -->
+            <div class="cfg-block">
+              <div class="cfg-title">OpenMP Parallel Settings <span class="badge-soft badge-indigo">Shared Memory</span></div>
+              <div class="field">
+                <span>OpenMP Threads (--threads)</span>
+                <div class="pill-group" id="ompThreadPills">
+                  <button type="button" class="seg-btn" data-val="1">1T</button>
+                  <button type="button" class="seg-btn" data-val="2">2T</button>
+                  <button type="button" class="seg-btn active" data-val="4">4T</button>
+                  <button type="button" class="seg-btn" data-val="8">8T</button>
+                  <input type="number" id="inpOmpThreads" min="1" max="64" value="4" class="mini-num" aria-label="Custom OpenMP threads" />
+                </div>
+              </div>
+              <div class="field">
+                <span>Remediation Evaluation</span>
+                <select id="selRemediation">
+                  <option value="dynamic" selected>Counterfactual Eval — MPI Dynamic / OMP</option>
+                  <option value="static">Counterfactual Eval — MPI Static Split</option>
+                  <option value="heuristic">Fast Heuristic Priority Only</option>
+                  <option value="none">Skip Remediations (--no-remediate)</option>
+                </select>
+              </div>
+              <div class="toggle-row">
+                <label class="switch-label">
+                  <input type="checkbox" id="chkPinThreads" checked />
+                  <span>Pin CPU Cores (OMP_PROC_BIND=close)</span>
+                </label>
+                <label class="switch-label">
+                  <input type="checkbox" id="chkStats" checked />
+                  <span>Collect Graph Stats (--stats)</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Column 3: MPI + Hybrid Distributed Controls -->
+            <div class="cfg-block">
+              <div class="cfg-title">
+                MPI + Hybrid Settings
+                <span class="badge-soft badge-green" id="hybridWorkerBadge">4 Total Workers (2R × 2T)</span>
+              </div>
+              <div class="field">
+                <span>MPI Ranks (-np)</span>
+                <div class="pill-group" id="mpiRankPills">
+                  <button type="button" class="seg-btn" data-val="1">1R</button>
+                  <button type="button" class="seg-btn active" data-val="2">2R</button>
+                  <button type="button" class="seg-btn" data-val="4">4R</button>
+                  <button type="button" class="seg-btn" data-val="8">8R</button>
+                  <input type="number" id="inpMpiRanks" min="1" max="32" value="2" class="mini-num" aria-label="Custom MPI ranks" />
+                </div>
+              </div>
+              <div class="field">
+                <span>Threads per MPI Rank (--mpi-threads)</span>
+                <div class="pill-group" id="mpiThreadPills">
+                  <button type="button" class="seg-btn" data-val="1">1T</button>
+                  <button type="button" class="seg-btn active" data-val="2">2T</button>
+                  <button type="button" class="seg-btn" data-val="4">4T</button>
+                  <button type="button" class="seg-btn" data-val="8">8T</button>
+                  <input type="number" id="inpMpiThreads" min="1" max="64" value="2" class="mini-num" aria-label="Custom MPI threads per rank" />
+                </div>
+              </div>
+              <div class="field">
+                <span>Graph Partition Strategy (--partition)</span>
+                <div class="pill-group" id="partitionPills">
+                  <button type="button" class="seg-btn active" data-val="locality">Locality (LDG)</button>
+                  <button type="button" class="seg-btn" data-val="hash">Hash (mod P)</button>
+                  <button type="button" class="seg-btn" data-val="range">Range (block)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Error Banner (Hidden unless error) -->
+        <div class="alert-banner hidden" id="errorBanner"></div>
+
+        <!-- VIEW 1: OVERVIEW DASHBOARD -->
+        <section class="view-section active" id="view-overview">
+          <!-- KPI Card Strip (5 Cards, Light Editorial Style) -->
+          <div class="kpi-strip">
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Graph Nodes</span>
+                <span class="kpi-icon-dot" title="Loaded Graph"></span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiNodes">—</span>
+                <span class="pill-delta pill-neutral" id="kpiEdgesPill">— edges</span>
+              </div>
+              <div class="kpi-sub" id="kpiLoadSub">Load: — ms</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Severity Reduction</span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiSevRed">—</span>
+                <span class="pill-delta pill-positive" id="kpiExtraHopsPill">+— hops</span>
+              </div>
+              <div class="kpi-sub" id="kpiTradeoffSub">Shortest vs Stealthiest</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Serial Pareto</span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiSerialMs">—</span>
+                <span class="pill-delta pill-amber" id="kpiParetoRatioPill">BFS: — ms</span>
+              </div>
+              <div class="kpi-sub" id="kpiFrontSizeSub">Pareto Front: — paths</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">OpenMP Parallel</span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiOmpSpeedup">—</span>
+                <span class="pill-delta pill-positive" id="kpiOmpMatchPill">—</span>
+              </div>
+              <div class="kpi-sub" id="kpiOmpSub">— ms · — eff</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">MPI + Hybrid</span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiMpiSpeedup">—</span>
+                <span class="pill-delta pill-indigo" id="kpiMpiCutPill">— cuts</span>
+              </div>
+              <div class="kpi-sub" id="kpiMpiSub">— ms · —</div>
+            </article>
+          </div>
+
+          <!-- Mid Grid: Left Interactive Path Graph (62%) + Right Parallel Performance Dial & Timing Summary (38%) -->
+          <div class="mid-grid">
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Attack-Path Trade-off Topology</h2>
+                  <p class="card-sub" id="graphSubtitle">Shortest noisy path (coral dashed) vs. Stealthiest path (sage solid)</p>
+                </div>
+                <div class="filter-chips" id="pathIsolateChips">
+                  <button type="button" class="chip active" data-pidx="all">All Paths</button>
+                </div>
+              </div>
+              <div class="svg-stage" id="attackGraphContainer"></div>
+              <div class="inspector-bar">
+                <span id="graphInspector">Hover any AD node or privilege edge to inspect tier, severity, coverage, and ATT&amp;CK ID. Click any Pareto row below to isolate a route.</span>
+                <span class="validation-tag" id="paretoValidationBadge">Validated: —</span>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Parallel Performance &amp; CLI Timing Summary</h2>
+                  <p class="card-sub">Speedup gauge &amp; exact per-stage measurements</p>
+                </div>
+                <button type="button" class="btn-chip" data-jump-view="console">CLI Log &rarr;</button>
+              </div>
+              <div class="gauge-wrap" id="speedupGaugeContainer"></div>
+              <div class="timing-list" id="cliTimingSummaryList"></div>
+            </article>
+          </div>
+
+          <!-- Chart Row: Grouped Execution Breakdown Bar Chart + Partition/Edge Donut (Matches Template + Screenshot) -->
+          <div class="charts-grid">
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Execution Time &amp; Stage Breakdown (ms)</h2>
+                  <p class="card-sub">Single-objective vs. Serial Pareto vs. OpenMP (Expand/Merge) vs. MPI+Hybrid (Scatter/Compute/Comm)</p>
+                </div>
+                <div class="legend-inline">
+                  <span class="lg-item"><i class="lg-dot" style="background:#94A3B8"></i>Baseline</span>
+                  <span class="lg-item"><i class="lg-dot" style="background:#6882F5"></i>Compute / Expand</span>
+                  <span class="lg-item"><i class="lg-dot" style="background:#B5EC6A"></i>Sync / Merge</span>
+                  <span class="lg-item"><i class="lg-dot" style="background:#F59E0B"></i>MPI Comm / Scatter</span>
+                </div>
+              </div>
+              <div class="inline-metrics-strip" id="stageSummaryStrip"></div>
+              <div id="timingBarChart"></div>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Distribution &amp; Partition Split</h2>
+                  <p class="card-sub" id="donutSubtitle">Cross-partition edge ratio vs. local edges</p>
+                </div>
+                <div class="pill-group compact" id="donutModePills">
+                  <button type="button" class="seg-btn active" data-dmode="mpi">MPI Cuts</button>
+                  <button type="button" class="seg-btn" data-dmode="tiers">Tiers</button>
+                  <button type="button" class="seg-btn" data-dmode="edges">Edges</button>
+                </div>
+              </div>
+              <div class="donut-layout" id="donutContainer"></div>
+            </article>
+          </div>
+
+          <!-- Detailed Shortest vs Stealthiest Route Cards (100% Exact CLI Route Readout) -->
+          <div class="paths-grid" id="cliPathCardsGrid"></div>
+
+          <!-- Bottom Grid: Pareto Front Comparison Tables & MPI/Remediation -->
+          <div class="bottom-grid">
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Pareto Front Solutions</h2>
+                  <p class="card-sub" id="paretoMatchBanner">Parity verification between Serial, OpenMP &amp; MPI</p>
+                </div>
+                <div class="pill-group compact" id="frontTabPills">
+                  <button type="button" class="seg-btn active" data-front="best">Serial / Best</button>
+                  <button type="button" class="seg-btn" data-front="omp">OpenMP</button>
+                  <button type="button" class="seg-btn" data-front="mpi">MPI+Hybrid</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Path#</th>
+                      <th>Hops</th>
+                      <th>Severity</th>
+                      <th>Coverage</th>
+                      <th>Risk</th>
+                      <th>ATT&amp;CK</th>
+                      <th>Full Path Chain</th>
+                    </tr>
+                  </thead>
+                  <tbody id="paretoTableBody"></tbody>
+                </table>
+              </div>
+              <!-- MPI & OpenMP Internal Telemetry Strip -->
+              <div class="telemetry-box" id="parallelTelemetryBox"></div>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Remediation Recommendations</h2>
+                  <p class="card-sub" id="remediationMetaText">Counterfactual edge removals ranked by exposure / cost</p>
+                </div>
+                <button type="button" class="btn-chip" data-jump-view="remediation">View all &rarr;</button>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Rank</th>
+                      <th>Candidate Edge Removal</th>
+                      <th>Type</th>
+                      <th>Exposure</th>
+                      <th>Priority</th>
+                    </tr>
+                  </thead>
+                  <tbody id="remediationMiniBody"></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- VIEW 2: PARETO SCATTER & BENCHMARK SCALING CAMPAIGNS -->
+        <section class="view-section" id="view-charts">
+          <div class="charts-grid">
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Live Pareto Frontier Curve (Hops vs. Structural Severity)</h2>
+                  <p class="card-sub">Every non-dominated attack route from the active run</p>
+                </div>
+              </div>
+              <div id="liveParetoScatterSvg"></div>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Weight-Sensitivity Stability (Scope Pack Sec. 5.4)</h2>
+                  <p class="card-sub">Jaccard Top-5 overlap &amp; Spearman &rho; across conservative / aggressive / flat profiles</p>
+                </div>
+              </div>
+              <div id="sensitivityChartSvg"></div>
+            </article>
+          </div>
+
+          <div class="charts-grid" style="margin-top: 18px;">
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Strong Scaling Campaign (100K Nodes / 1M Edges)</h2>
+                  <p class="card-sub">OpenMP Pinned vs. MPI Pure vs. Hybrid 2&times;2T speedup over serial</p>
+                </div>
+              </div>
+              <div id="strongScalingChartSvg"></div>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Weak Scaling &amp; Static vs. Dynamic Remediation Balance</h2>
+                  <p class="card-sub">250K edges/rank scaling &amp; rank imbalance comparison</p>
+                </div>
+              </div>
+              <div id="weakAndRemChartSvg"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- VIEW 3: FULL REMEDIATION TABLE & GRAPH STATS -->
+        <section class="view-section" id="view-remediation">
+          <div class="bottom-grid equal">
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">All Remediation Recommendations</h2>
+                  <p class="card-sub" id="remFullMeta">Ranked edge removals eliminating exposure across the Pareto frontier</p>
+                </div>
+                <input type="search" id="remSearchInput" class="search-input" placeholder="Filter edge or type..." />
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Rank</th>
+                      <th>Edge Removal</th>
+                      <th>Type</th>
+                      <th>Exposure</th>
+                      <th>Cost</th>
+                      <th>Priority</th>
+                    </tr>
+                  </thead>
+                  <tbody id="remediationFullBody"></tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Graph Statistics (--stats)</h2>
+                  <p class="card-sub">Exact node, degree, tier, and permission-edge inventory</p>
+                </div>
+              </div>
+              <div id="graphStatsContainer"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- VIEW 4: EXACT CLI CONSOLE OUTPUT & RAW JSON -->
+        <section class="view-section" id="view-console">
+          <div class="card" style="margin-bottom: 18px;">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Executed Command Line</h2>
+                <p class="card-sub" id="cliWallTime">Exact shell command invoked by the dashboard</p>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-outline btn-sm" id="btnCopyCmd">Copy Command</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btnCopyCli">Copy CLI Text</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btnDownloadJson">Download JSON</button>
+              </div>
+            </div>
+            <pre class="cmd-box" id="cliCommandBox">Run an analysis to inspect the exact `./build/sopf` or `mpirun` invocation.</pre>
+          </div>
+
+          <div class="bottom-grid equal">
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Verbatim CLI Console Output</h2>
+                  <p class="card-sub">Exact stdout emitted by the C++ binary on Rank 0</p>
+                </div>
+              </div>
+              <pre class="cli-paper" id="cliTranscriptPre">Waiting for first live execution — click "Run Analysis" above.</pre>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Structured JSON Payload</h2>
+                  <p class="card-sub">Machine-readable output written via --output</p>
+                </div>
+              </div>
+              <pre class="cli-paper" id="rawJsonPre">{}</pre>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: Custom Synthetic Graph Generator & BloodHound Importer -->
+  <div class="modal-backdrop hidden" id="importModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 class="card-title" id="modalTitle">Generate Custom Graph or Import BloodHound JSON</h2>
+          <p class="card-sub">Build a seeded synthetic domain or convert BloodHound CE / Legacy exports</p>
+        </div>
+        <button type="button" class="icon-close" id="btnCloseModal" aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="pill-group" id="modalTabs" style="margin-bottom: 16px;">
+        <button type="button" class="seg-btn active" data-mtab="gen">Generate Synthetic AD</button>
+        <button type="button" class="seg-btn" data-mtab="bh">Import BloodHound JSON</button>
+      </div>
+
+      <div class="modal-pane active" id="modalPaneGen">
+        <div class="field-row">
+          <label class="field">
+            <span>Dataset Name</span>
+            <input type="text" id="genName" value="custom_demo" />
+          </label>
+          <label class="field">
+            <span>Node Count (20 – 100,000)</span>
+            <input type="number" id="genNodes" min="20" max="100000" value="2500" />
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Edge Factor (edges / node)</span>
+            <input type="number" id="genEdgeFactor" min="2" max="30" value="10" />
+          </label>
+          <label class="field">
+            <span>Planted Misconfigurations</span>
+            <input type="number" id="genMisconfigs" min="1" max="100" value="12" />
+          </label>
+          <label class="field">
+            <span>Seed</span>
+            <input type="number" id="genSeed" value="42" />
+          </label>
+        </div>
+        <div class="modal-foot">
+          <span class="muted-note" id="genStatusText"></span>
+          <button type="button" class="btn btn-primary" id="btnGenerateSubmit">Generate &amp; Load Dataset</button>
+        </div>
+      </div>
+
+      <div class="modal-pane" id="modalPaneBh">
+        <div class="field-row">
+          <label class="field">
+            <span>Target Dataset Name</span>
+            <input type="text" id="bhName" value="bh_uploaded" />
+          </label>
+        </div>
+        <div class="field">
+          <span>Select BloodHound JSON File(s) (users.json, groups.json, computers.json... or combined JSON)</span>
+          <input type="file" id="bhFiles" multiple accept=".json" class="file-input" />
+        </div>
+        <div class="modal-foot">
+          <span class="muted-note" id="bhStatusText"></span>
+          <button type="button" class="btn btn-primary" id="btnImportBhSubmit">Convert &amp; Load BloodHound Graph</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CTest Parity Suite Runner Output -->
+  <div class="modal-backdrop hidden" id="testModal" role="dialog" aria-modal="true">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div>
+          <h2 class="card-title">Automated Parity Test Suite (CTest: 1R, 2R, 4R)</h2>
+          <p class="card-sub" id="testModalSub">Running verification across serial, OpenMP, and MPI ranks...</p>
+        </div>
+        <button type="button" class="icon-close" id="btnCloseTestModal" aria-label="Close test modal">&times;</button>
+      </div>
+      <pre class="cli-paper" id="testOutputPre" style="max-height: 380px;">Starting CTest...</pre>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

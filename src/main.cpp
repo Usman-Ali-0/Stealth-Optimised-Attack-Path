@@ -196,20 +196,76 @@ static void print_timing(const std::string& algo, double ms) {
            C_BOLD, algo.c_str(), C_RESET, C_GREEN, ms, C_RESET);
 }
 
+struct CliReportContext {
+    NodeId source = INVALID_NODE;
+    NodeId target = INVALID_NODE;
+    WeightProfile weight_profile = WeightProfile::Default;
+    double load_ms = 0.0;
+    double bfs_ms = 0.0;
+    double dijk_ms = 0.0;
+    double pareto_ms = 0.0;
+    double omp_pareto_ms = 0.0;
+    double mpi_pareto_ms = 0.0;
+    double omp_expand_ms = 0.0;
+    double omp_merge_ms = 0.0;
+    size_t omp_labels = 0;
+    size_t omp_pruned = 0;
+    size_t omp_levels = 0;
+    size_t omp_max_frontier = 0;
+    int omp_threads = 1;
+    int mpi_threads = 1;
+    int num_ranks = 1;
+    size_t max_rank_peak_rss_kb = 0;
+    size_t sum_ranks_peak_rss_kb = 0;
+    bool run_bfs = false;
+    bool run_dijk = false;
+    bool run_pareto = false;
+    bool run_omp = false;
+    bool run_mpi = false;
+    bool show_stats = false;
+    bool pareto_validated = false;
+    bool serial_omp_match = true;
+    bool serial_mpi_match = true;
+    bool remediate = true;
+    bool eval_remediate = false;
+    std::string rem_mode = "dynamic";
+    double rem_ms = 0.0;
+    MpiParetoStats mpi_stats;
+    MpiRemediationStats mpi_rem_stats;
+};
+
+static std::string json_escape(const std::string& in) {
+    std::string out;
+    out.reserve(in.size() + 8);
+    for (unsigned char c : in) {
+        if (c == '"') out += "\\\"";
+        else if (c == '\\') out += "\\\\";
+        else if (c == '\b') out += "\\b";
+        else if (c == '\f') out += "\\f";
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\t') out += "\\t";
+        else if (c < 0x20) {
+            char buf[8];
+            snprintf(buf, sizeof(buf), "\\u%04x", c);
+            out += buf;
+        } else {
+            out += static_cast<char>(c);
+        }
+    }
+    return out;
+}
+
 static void write_results_json(const std::string& path,
                                const CSRGraph& graph,
-                               NodeId source, NodeId target,
-                               WeightProfile weight_profile,
+                               const CliReportContext& ctx,
                                const AttackPath& bfs_path,
                                const AttackPath& dijk_path,
                                const ParetoFront& front,
-                               const std::vector<Remediation>& rems,
-                               double bfs_ms, double dijk_ms, double pareto_ms,
-                               double omp_pareto_ms, double mpi_pareto_ms,
-                               int num_threads, int num_ranks,
-                               const MpiParetoStats& mpi_stats,
-                               bool run_omp, bool run_mpi,
-                               bool serial_omp_match, bool serial_mpi_match) {
+                               const ParetoFront& omp_front,
+                               const ParetoFront& mpi_front,
+                               const ParetoFront& best_front,
+                               const std::vector<Remediation>& rems) {
     std::ofstream f(path);
     if (!f.is_open()) return;
 
@@ -227,7 +283,7 @@ static void write_results_json(const std::string& path,
         s += "],\"nodes\":[";
         for (size_t i = 0; i < p.nodes.size(); ++i) {
             if (i > 0) s += ",";
-            s += "\"" + graph.node(p.nodes[i]).name + "\"";
+            s += "\"" + json_escape(graph.node(p.nodes[i]).name) + "\"";
         }
         s += "],\"node_tiers\":[";
         for (size_t i = 0; i < p.nodes.size(); ++i) {
@@ -263,65 +319,161 @@ static void write_results_json(const std::string& path,
         s += "],\"attack_techniques\":[";
         for (size_t i = 0; i < p.attack_techniques.size(); ++i) {
             if (i > 0) s += ",";
-            s += "\"" + p.attack_techniques[i] + "\"";
+            s += "\"" + json_escape(p.attack_techniques[i]) + "\"";
         }
         s += "]}";
         return s;
     };
 
+    auto write_front_array = [&](const char* key, const ParetoFront& pf) {
+        f << "  \"" << key << "\": [\n";
+        for (size_t i = 0; i < pf.paths.size(); ++i) {
+            f << "    " << path_to_json(pf.paths[i]);
+            if (i + 1 < pf.paths.size()) f << ",";
+            f << "\n";
+        }
+        f << "  ],\n";
+    };
+
+    const Node& src_n = graph.node(ctx.source);
+    const Node& tgt_n = graph.node(ctx.target);
+
     f << "{\n";
     f << "  \"graph\": {\"nodes\": " << graph.num_nodes()
       << ", \"edges\": " << graph.num_edges()
-      << ", \"weight_profile\": \"" << weight_profile_to_string(weight_profile) << "\""
-      << ", \"source\": {\"id\": " << source << ", \"name\": \"" << graph.node(source).name << "\"}"
-      << ", \"target\": {\"id\": " << target << ", \"name\": \"" << graph.node(target).name << "\"}},\n";
-    f << "  \"timing\": {\"bfs_ms\": " << bfs_ms
-      << ", \"dijkstra_ms\": " << dijk_ms
-      << ", \"pareto_ms\": " << pareto_ms
-      << ", \"omp_pareto_ms\": " << omp_pareto_ms
-      << ", \"mpi_pareto_ms\": " << mpi_pareto_ms
-      << ", \"threads\": " << num_threads
-      << ", \"ranks\": " << num_ranks << "},\n";
-    if (run_omp && pareto_ms > 0.0 && omp_pareto_ms > 0.0) {
-        double spd = pareto_ms / omp_pareto_ms;
-        f << "  \"openmp\": {\"speedup_vs_serial\": " << spd
-          << ", \"efficiency_vs_serial\": " << (spd / std::max(1, num_threads))
-          << ", \"correct_vs_serial\": " << (serial_omp_match ? "true" : "false") << "},\n";
+      << ", \"weight_profile\": \"" << weight_profile_to_string(ctx.weight_profile) << "\""
+      << ", \"source\": {\"id\": " << ctx.source
+      << ", \"name\": \"" << json_escape(src_n.name) << "\""
+      << ", \"type\": \"" << node_type_to_string(src_n.type) << "\""
+      << ", \"tier\": \"" << tier_to_string(src_n.tier) << "\"}"
+      << ", \"target\": {\"id\": " << ctx.target
+      << ", \"name\": \"" << json_escape(tgt_n.name) << "\""
+      << ", \"type\": \"" << node_type_to_string(tgt_n.type) << "\""
+      << ", \"tier\": \"" << tier_to_string(tgt_n.tier) << "\"}"
+      << "},\n";
+
+    if (ctx.show_stats) {
+        auto gs = graph.compute_stats();
+        f << "  \"graph_stats\": {\"avg_degree\": " << gs.avg_degree
+          << ", \"max_degree\": " << gs.max_degree
+          << ", \"tier0_count\": " << gs.tier0_count
+          << ", \"tier1_count\": " << gs.tier1_count
+          << ", \"tier2_count\": " << gs.tier2_count
+          << ", \"node_types\": {";
+        size_t idx = 0;
+        for (const auto& [k, v] : gs.node_type_counts) {
+            if (idx++ > 0) f << ", ";
+            f << "\"" << json_escape(k) << "\": " << v;
+        }
+        f << "}, \"edge_types\": {";
+        idx = 0;
+        for (const auto& [k, v] : gs.edge_type_counts) {
+            if (idx++ > 0) f << ", ";
+            f << "\"" << json_escape(k) << "\": " << v;
+        }
+        f << "}},\n";
     }
-    if (run_mpi) {
-        double total_workers = std::max(1, num_ranks * std::max(1, num_threads));
-        double spd = (pareto_ms > 0.0 && mpi_pareto_ms > 0.0) ? (pareto_ms / mpi_pareto_ms) : 0.0;
-        f << "  \"mpi\": {\"partition\": \"" << partition_strategy_to_string(mpi_stats.strategy)
-          << "\", \"ranks\": " << num_ranks
-          << ", \"omp_threads_per_rank\": " << mpi_stats.omp_threads_per_rank
-          << ", \"scatter_ms\": " << mpi_stats.scatter_ms
-          << ", \"compute_ms\": " << mpi_stats.compute_ms
-          << ", \"comm_ms\": " << mpi_stats.comm_ms
-          << ", \"reconstruct_ms\": " << mpi_stats.reconstruct_ms
-          << ", \"cross_partition_edges\": " << mpi_stats.cross_partition_edges
-          << ", \"cross_edge_ratio\": " << mpi_stats.cross_edge_ratio
-          << ", \"degree_load_imbalance\": " << mpi_stats.degree_load_imbalance
-          << ", \"label_load_imbalance\": " << mpi_stats.label_load_imbalance
-          << ", \"boundary_labels_sent\": " << mpi_stats.boundary_labels_sent
-          << ", \"boundary_bytes_sent\": " << mpi_stats.boundary_bytes_sent
+
+    f << "  \"timing\": {\"load_ms\": " << ctx.load_ms
+      << ", \"bfs_ms\": " << ctx.bfs_ms
+      << ", \"dijkstra_ms\": " << ctx.dijk_ms
+      << ", \"pareto_ms\": " << ctx.pareto_ms
+      << ", \"omp_pareto_ms\": " << ctx.omp_pareto_ms
+      << ", \"mpi_pareto_ms\": " << ctx.mpi_pareto_ms
+      << ", \"threads\": " << ctx.omp_threads
+      << ", \"mpi_threads\": " << ctx.mpi_threads
+      << ", \"ranks\": " << ctx.num_ranks
+      << ", \"max_rank_peak_rss_kb\": " << ctx.max_rank_peak_rss_kb
+      << ", \"sum_ranks_peak_rss_kb\": " << ctx.sum_ranks_peak_rss_kb << "},\n";
+
+    f << "  \"validation\": {\"pareto_validated\": " << (ctx.pareto_validated ? "true" : "false")
+      << ", \"serial_omp_match\": " << (ctx.serial_omp_match ? "true" : "false")
+      << ", \"serial_mpi_match\": " << (ctx.serial_mpi_match ? "true" : "false") << "},\n";
+
+    if (!best_front.paths.empty() && ctx.run_bfs && !bfs_path.nodes.empty()) {
+        const auto& sh = best_front.paths.front();
+        const auto& st = best_front.paths.back();
+        double sev_red = (bfs_path.total_severity > 0)
+            ? 100.0 * (1.0 - static_cast<double>(st.total_severity) / bfs_path.total_severity)
+            : 0.0;
+        int extra_hops = static_cast<int>(st.total_hops) - static_cast<int>(bfs_path.total_hops);
+        f << "  \"tradeoff\": {\"bfs_hops\": " << bfs_path.total_hops
+          << ", \"bfs_severity\": " << bfs_path.total_severity
+          << ", \"bfs_risk\": " << bfs_path.risk_score
+          << ", \"shortest_hops\": " << sh.total_hops
+          << ", \"shortest_severity\": " << sh.total_severity
+          << ", \"shortest_risk\": " << sh.risk_score
+          << ", \"stealthiest_hops\": " << st.total_hops
+          << ", \"stealthiest_severity\": " << st.total_severity
+          << ", \"stealthiest_risk\": " << st.risk_score
+          << ", \"severity_reduction_pct\": " << sev_red
+          << ", \"extra_hops\": " << extra_hops << "},\n";
+    }
+
+    if (ctx.run_omp) {
+        double spd = (ctx.pareto_ms > 0.0 && ctx.omp_pareto_ms > 0.0)
+            ? (ctx.pareto_ms / ctx.omp_pareto_ms) : 0.0;
+        f << "  \"openmp\": {\"threads\": " << ctx.omp_threads
+          << ", \"speedup_vs_serial\": " << spd
+          << ", \"efficiency_vs_serial\": " << (spd / std::max(1, ctx.omp_threads))
+          << ", \"expand_ms\": " << ctx.omp_expand_ms
+          << ", \"merge_ms\": " << ctx.omp_merge_ms
+          << ", \"labels_processed\": " << ctx.omp_labels
+          << ", \"labels_pruned\": " << ctx.omp_pruned
+          << ", \"frontier_levels\": " << ctx.omp_levels
+          << ", \"max_frontier_size\": " << ctx.omp_max_frontier
+          << ", \"correct_vs_serial\": " << (ctx.serial_omp_match ? "true" : "false") << "},\n";
+    }
+    if (ctx.run_mpi) {
+        double total_workers = std::max(1, ctx.num_ranks * std::max(1, ctx.mpi_threads));
+        double spd = (ctx.pareto_ms > 0.0 && ctx.mpi_pareto_ms > 0.0)
+            ? (ctx.pareto_ms / ctx.mpi_pareto_ms) : 0.0;
+        f << "  \"mpi\": {\"partition\": \"" << partition_strategy_to_string(ctx.mpi_stats.strategy)
+          << "\", \"ranks\": " << ctx.num_ranks
+          << ", \"omp_threads_per_rank\": " << ctx.mpi_stats.omp_threads_per_rank
+          << ", \"scatter_ms\": " << ctx.mpi_stats.scatter_ms
+          << ", \"compute_ms\": " << ctx.mpi_stats.compute_ms
+          << ", \"comm_ms\": " << ctx.mpi_stats.comm_ms
+          << ", \"reconstruct_ms\": " << ctx.mpi_stats.reconstruct_ms
+          << ", \"cross_partition_edges\": " << ctx.mpi_stats.cross_partition_edges
+          << ", \"global_edges\": " << ctx.mpi_stats.global_edges
+          << ", \"cross_edge_ratio\": " << ctx.mpi_stats.cross_edge_ratio
+          << ", \"degree_load_imbalance\": " << ctx.mpi_stats.degree_load_imbalance
+          << ", \"label_load_imbalance\": " << ctx.mpi_stats.label_load_imbalance
+          << ", \"boundary_labels_sent\": " << ctx.mpi_stats.boundary_labels_sent
+          << ", \"boundary_bytes_sent\": " << ctx.mpi_stats.boundary_bytes_sent
+          << ", \"frontier_levels\": " << ctx.mpi_stats.frontier_levels
+          << ", \"max_frontier_size\": " << ctx.mpi_stats.max_frontier_size
+          << ", \"total_labels_processed\": " << ctx.mpi_stats.total_labels_processed
+          << ", \"total_labels_pruned\": " << ctx.mpi_stats.total_labels_pruned
           << ", \"speedup_vs_serial\": " << spd
           << ", \"efficiency_vs_serial\": " << (spd / total_workers)
-          << ", \"correct_vs_serial\": " << (serial_mpi_match ? "true" : "false") << "},\n";
+          << ", \"correct_vs_serial\": " << (ctx.serial_mpi_match ? "true" : "false") << "},\n";
     }
+
+    if (ctx.remediate) {
+        f << "  \"remediation_meta\": {\"eval_remediate\": " << (ctx.eval_remediate ? "true" : "false")
+          << ", \"mode\": \"" << json_escape(ctx.rem_mode) << "\""
+          << ", \"eval_ms\": " << ctx.rem_ms
+          << ", \"load_imbalance\": " << ctx.mpi_rem_stats.load_imbalance
+          << ", \"max_rank_ms\": " << ctx.mpi_rem_stats.max_rank_ms
+          << ", \"avg_rank_ms\": " << ctx.mpi_rem_stats.avg_rank_ms
+          << ", \"comm_ms\": " << ctx.mpi_rem_stats.comm_ms << "},\n";
+    }
+
     f << "  \"bfs_path\": " << path_to_json(bfs_path) << ",\n";
     f << "  \"dijkstra_path\": " << path_to_json(dijk_path) << ",\n";
-    f << "  \"pareto_front\": [\n";
-    for (size_t i = 0; i < front.paths.size(); ++i) {
-        f << "    " << path_to_json(front.paths[i]);
-        if (i + 1 < front.paths.size()) f << ",";
-        f << "\n";
-    }
-    f << "  ],\n";
+    write_front_array("pareto_front", best_front);
+    write_front_array("serial_pareto_front", front);
+    write_front_array("omp_pareto_front", omp_front);
+    write_front_array("mpi_pareto_front", mpi_front);
+
     f << "  \"remediations\": [\n";
     for (size_t i = 0; i < rems.size(); ++i) {
-        f << "    {\"edge\": \"" << rems[i].description
+        f << "    {\"edge\": \"" << json_escape(rems[i].description)
           << "\", \"type\": \"" << edge_type_to_string(rems[i].edge_type)
           << "\", \"exposure\": " << rems[i].exposure_eliminated
+          << ", \"cost\": " << rems[i].cost
           << ", \"priority\": " << rems[i].priority_score << "}";
         if (i + 1 < rems.size()) f << ",";
         f << "\n";
@@ -341,7 +493,8 @@ static void print_usage(const char* prog) {
     printf("  --target <id|name>        Target node (default: Domain Admins)\n");
     printf("  --algorithm <algo>        bfs, dijkstra, pareto, omp, mpi, all (default: all)\n");
     printf("  --runs <n>                Number of benchmark runs (default: 5)\n");
-    printf("  --threads <n>             Number of OpenMP threads per rank (default: auto)\n");
+    printf("  --threads <n>             Number of OpenMP threads (default: auto)\n");
+    printf("  --mpi-threads <n>         OpenMP threads per MPI rank (default: --threads)\n");
     printf("  --partition <strategy>    MPI partition: hash, range, locality (default: hash)\n");
     printf("  --remediate-mode <mode>   MPI remediation load balance: static, dynamic (default: dynamic)\n");
     printf("  --weight-profile <name>   Severity profile: default, conservative, aggressive, flat\n");
@@ -374,6 +527,7 @@ int main(int argc, char* argv[]) {
     std::string output_path;
     int num_runs = 5;
     int num_threads = 0;
+    int mpi_threads = 0;
     bool verbose = false;
     bool show_stats = false;
     bool remediate = true;
@@ -399,6 +553,7 @@ int main(int argc, char* argv[]) {
             (void)num_runs;
         }
         else if (strcmp(argv[i], "--threads") == 0 && i + 1 < argc) num_threads = std::stoi(argv[++i]);
+        else if (strcmp(argv[i], "--mpi-threads") == 0 && i + 1 < argc) mpi_threads = std::stoi(argv[++i]);
         else if (strcmp(argv[i], "--verbose") == 0) verbose = true;
         else if (strcmp(argv[i], "--stats") == 0) show_stats = true;
         else if (strcmp(argv[i], "--eval-remediate") == 0) eval_remediate = true;
@@ -430,14 +585,16 @@ int main(int argc, char* argv[]) {
     } else {
         num_threads = omp_get_max_threads();
     }
+    if (mpi_threads <= 0) mpi_threads = num_threads;
 #else
     num_threads = 1;
+    mpi_threads = 1;
 #endif
 
     if (mpi_rank == 0) {
 #ifdef SOPF_MPI_ENABLED
-        printf("  %sParallelism:%s MPI %d rank(s) x OpenMP %d thread(s)/rank (partition=%s)\n",
-               C_BOLD, C_RESET, mpi_size, num_threads,
+        printf("  %sParallelism:%s MPI %d rank(s) x OpenMP %d thread(s)/rank (OMP=%dT, partition=%s)\n",
+               C_BOLD, C_RESET, mpi_size, mpi_threads, num_threads,
                partition_strategy_to_string(part_strategy));
 #elif defined(SOPF_OPENMP_ENABLED)
         printf("  %sParallelism:%s OpenMP with %d thread(s)\n", C_BOLD, C_RESET, num_threads);
@@ -630,7 +787,7 @@ int main(int argc, char* argv[]) {
         ScopedTimer t_mpi("MPI Pareto search");
         mpi_front = mpi_pareto_search_local(
             part, mpi_rank == 0 ? &graph : nullptr,
-            source, target, num_threads, MPI_COMM_WORLD, &mpi_stats);
+            source, target, mpi_threads, MPI_COMM_WORLD, &mpi_stats);
         mpi_pareto_ms = t_mpi.stop();
         if (mpi_rank == 0) {
             print_timing("Pareto label-setting (MPI+OMP)", mpi_pareto_ms);
@@ -638,6 +795,7 @@ int main(int argc, char* argv[]) {
     }
 #endif
 
+    bool pareto_validated = false;
     // Display results on Rank 0
     if (mpi_rank == 0) {
         printf("\n%s%s══════════════════════════════════════════════════════════╗%s\n",
@@ -657,6 +815,7 @@ int main(int argc, char* argv[]) {
                 print_path(graph, front.paths.back(), "STEALTHIEST (min severity)", C_GREEN);
             }
             if (validate_pareto_front(front)) {
+                pareto_validated = true;
                 printf("  %s✓ Serial Pareto front validated: no dominated solutions%s\n",
                        C_GREEN, C_RESET);
             }
@@ -682,11 +841,13 @@ int main(int argc, char* argv[]) {
 #ifdef SOPF_OPENMP_ENABLED
         if (run_omp && !omp_front.empty()) {
             print_front_table(omp_front, "OPENMP PARALLEL PARETO FRONT", C_MAGENTA);
+            bool omp_valid = validate_pareto_front(omp_front);
+            for (const auto& p : omp_front.paths) {
+                if (!validate_path(graph, p, source, target)) omp_valid = false;
+            }
+            if (!run_pareto && omp_valid) pareto_validated = true;
             if (run_pareto && !front.empty()) {
-                serial_omp_match = fronts_equal(front, omp_front);
-                for (const auto& p : omp_front.paths) {
-                    if (!validate_path(graph, p, source, target)) serial_omp_match = false;
-                }
+                serial_omp_match = omp_valid && fronts_equal(front, omp_front);
                 printf("  %s%s Serial vs OpenMP: %s%s\n",
                        serial_omp_match ? C_GREEN : C_RED,
                        serial_omp_match ? "✓" : "✗",
@@ -698,9 +859,12 @@ int main(int argc, char* argv[]) {
                            spd, 100.0 * spd / std::max(1, num_threads),
                            omp_expand_ms, omp_merge_ms, omp_labels, omp_pruned);
                 }
-            } else if (verbose) {
-                printf("  OMP stats: %zu levels, max frontier %zu, %zu labels processed\n",
-                       omp_levels, omp_max_frontier, omp_labels);
+            } else {
+                serial_omp_match = omp_valid;
+                if (verbose || !omp_front.empty()) {
+                    printf("  OMP stats: %zu levels, max frontier %zu | Expand %.2f ms | Merge %.2f ms | Labels %zu (%zu pruned)\n",
+                           omp_levels, omp_max_frontier, omp_expand_ms, omp_merge_ms, omp_labels, omp_pruned);
+                }
             }
         }
 #endif
@@ -712,6 +876,7 @@ int main(int argc, char* argv[]) {
             for (const auto& p : mpi_front.paths) {
                 if (!validate_path(graph, p, source, target)) mpi_valid = false;
             }
+            if (!run_pareto && !run_omp && mpi_valid) pareto_validated = true;
             if (run_pareto && !front.empty()) {
                 serial_mpi_match = mpi_valid && fronts_equal(front, mpi_front);
                 printf("  %s%s Serial vs MPI: %s%s\n",
@@ -762,6 +927,8 @@ int main(int argc, char* argv[]) {
                                     (!omp_front.empty()) ? omp_front : mpi_front;
     std::vector<Remediation> rems;
     MpiRemediationStats mpi_rem_stats;
+    double rem_ms = 0.0;
+    std::string rem_mode_used = "heuristic";
 
     if (remediate) {
         int has_front = 0;
@@ -774,25 +941,23 @@ int main(int argc, char* argv[]) {
 #ifdef SOPF_MPI_ENABLED
                 if (run_mpi) {
                     ParetoFront bcast_front = best_front;
-                    // Broadcast candidate front count/paths via helper wrapper on all ranks
-                    // If mpi_front was run collectively, all ranks already hold mpi_front.
                     if (bcast_front.empty() && !mpi_front.empty()) bcast_front = mpi_front;
                     uint32_t nf = (mpi_rank == 0) ? static_cast<uint32_t>(best_front.paths.size()) : 0;
                     MPI_Bcast(&nf, 1, MPI_UINT32_T, 0, MPI_COMM_WORLD);
                     if (mpi_size > 1 && mpi_front.empty() && nf > 0) {
-                        // Fall back cleanly if mpi_front wasn't populated
                         bcast_front = mpi_front;
                     }
                     if (!mpi_front.empty()) bcast_front = mpi_front;
+                    rem_mode_used = dynamic_remediation ? "mpi_dynamic" : "mpi_static";
                     ScopedTimer t_rem("MPI Remediation");
                     rems = evaluate_remediations_mpi(
                         mpi_rank == 0 ? &graph : nullptr,
                         bcast_front, source, target,
-                        dynamic_remediation, 20, num_threads, MPI_COMM_WORLD, &mpi_rem_stats);
-                    double r_ms = t_rem.stop();
+                        dynamic_remediation, 20, mpi_threads, MPI_COMM_WORLD, &mpi_rem_stats);
+                    rem_ms = t_rem.stop();
                     if (mpi_rank == 0) {
                         print_timing(dynamic_remediation ? "Remediation eval (MPI dynamic)"
-                                                         : "Remediation eval (MPI static)", r_ms);
+                                                         : "Remediation eval (MPI static)", rem_ms);
                         printf("  Remediation imbalance: %.3f (max=%.3f ms, avg=%.3f ms, comm=%.3f ms)\n",
                                mpi_rem_stats.load_imbalance, mpi_rem_stats.max_rank_ms,
                                mpi_rem_stats.avg_rank_ms, mpi_rem_stats.comm_ms);
@@ -803,19 +968,25 @@ int main(int argc, char* argv[]) {
                     ScopedTimer t_rem("Remediation");
 #ifdef SOPF_OPENMP_ENABLED
                     if (run_omp) {
+                        rem_mode_used = "openmp";
                         rems = evaluate_remediations_omp(graph, best_front, source, target, 20, num_threads);
-                        print_timing("Remediation eval (OpenMP)", t_rem.stop());
+                        rem_ms = t_rem.stop();
+                        print_timing("Remediation eval (OpenMP)", rem_ms);
                     } else
 #endif
                     {
+                        rem_mode_used = "serial";
                         rems = evaluate_remediations_serial(graph, best_front, source, target, 20);
-                        print_timing("Remediation eval (serial)", t_rem.stop());
+                        rem_ms = t_rem.stop();
+                        print_timing("Remediation eval (serial)", rem_ms);
                     }
                 }
             } else if (mpi_rank == 0) {
+                rem_mode_used = "heuristic";
                 ScopedTimer t_rem("Remediation ranking");
                 rems = remediation_rank(graph, best_front, source, target);
-                print_timing("Remediation ranking", t_rem.stop());
+                rem_ms = t_rem.stop();
+                print_timing("Remediation ranking", rem_ms);
             }
             if (mpi_rank == 0) print_remediations(rems);
         }
@@ -843,17 +1014,51 @@ int main(int argc, char* argv[]) {
         if (run_omp)    printf("  Pareto (OpenMP/%d):  %10.3f ms\n", num_threads, omp_pareto_ms);
 #endif
 #ifdef SOPF_MPI_ENABLED
-        if (run_mpi)    printf("  Pareto (MPI %dx%d):   %10.3f ms\n", mpi_size, num_threads, mpi_pareto_ms);
+        if (run_mpi)    printf("  Pareto (MPI %dx%d):   %10.3f ms\n", mpi_size, mpi_threads, mpi_pareto_ms);
 #endif
         printf("  Max rank peak RSS:   %10zu KB\n", max_rank_peak);
         if (mpi_size > 1) printf("  Sum ranks peak RSS:  %10zu KB\n", sum_rank_peak);
 
         if (!output_path.empty()) {
-            write_results_json(output_path, graph, source, target, weight_profile,
-                               bfs_path, dijk_path, best_front, rems,
-                               bfs_ms, dijk_ms, pareto_ms, omp_pareto_ms, mpi_pareto_ms,
-                               num_threads, mpi_size, mpi_stats,
-                               run_omp, run_mpi, serial_omp_match, serial_mpi_match);
+            CliReportContext ctx;
+            ctx.source = source;
+            ctx.target = target;
+            ctx.weight_profile = weight_profile;
+            ctx.load_ms = load_ms;
+            ctx.bfs_ms = bfs_ms;
+            ctx.dijk_ms = dijk_ms;
+            ctx.pareto_ms = pareto_ms;
+            ctx.omp_pareto_ms = omp_pareto_ms;
+            ctx.mpi_pareto_ms = mpi_pareto_ms;
+            ctx.omp_expand_ms = omp_expand_ms;
+            ctx.omp_merge_ms = omp_merge_ms;
+            ctx.omp_labels = omp_labels;
+            ctx.omp_pruned = omp_pruned;
+            ctx.omp_levels = omp_levels;
+            ctx.omp_max_frontier = omp_max_frontier;
+            ctx.omp_threads = num_threads;
+            ctx.mpi_threads = mpi_threads;
+            ctx.num_ranks = mpi_size;
+            ctx.max_rank_peak_rss_kb = max_rank_peak;
+            ctx.sum_ranks_peak_rss_kb = sum_rank_peak;
+            ctx.run_bfs = run_bfs;
+            ctx.run_dijk = run_dijk;
+            ctx.run_pareto = run_pareto;
+            ctx.run_omp = run_omp;
+            ctx.run_mpi = run_mpi;
+            ctx.show_stats = show_stats;
+            ctx.pareto_validated = pareto_validated;
+            ctx.serial_omp_match = serial_omp_match;
+            ctx.serial_mpi_match = serial_mpi_match;
+            ctx.remediate = remediate;
+            ctx.eval_remediate = eval_remediate;
+            ctx.rem_mode = rem_mode_used;
+            ctx.rem_ms = rem_ms;
+            ctx.mpi_stats = mpi_stats;
+            ctx.mpi_rem_stats = mpi_rem_stats;
+
+            write_results_json(output_path, graph, ctx, bfs_path, dijk_path,
+                               front, omp_front, mpi_front, best_front, rems);
             printf("\n  %s✓ Results written to %s%s\n", C_GREEN, output_path.c_str(), C_RESET);
         }
         printf("\n");
