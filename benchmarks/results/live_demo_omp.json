@@ -1,8 +1,12 @@
 {
-  "graph": {"nodes": 100000, "edges": 1000046, "weight_profile": "default", "source": {"id": 20992, "name": "user_020992"}, "target": {"id": 0, "name": "Domain Admins"}},
-  "timing": {"bfs_ms": 0, "dijkstra_ms": 0, "pareto_ms": 266.428, "omp_pareto_ms": 105.093, "mpi_pareto_ms": 0, "threads": 4, "ranks": 1},
-  "openmp": {"speedup_vs_serial": 2.53516, "efficiency_vs_serial": 0.633789, "correct_vs_serial": true},
-  "bfs_path": {"hops":0,"severity":0,"coverage":0,"risk":0.000000,"node_ids":[],"nodes":[],"node_tiers":[],"node_types":[],"edge_types":[],"edge_severities":[],"attack_techniques":[]},
+  "graph": {"nodes": 100000, "edges": 1000046, "weight_profile": "default", "source": {"id": 20992, "name": "user_020992", "type": "User", "tier": "Tier-2"}, "target": {"id": 0, "name": "Domain Admins", "type": "Group", "tier": "Tier-0"}},
+  "graph_stats": {"avg_degree": 10.0005, "max_degree": 509, "tier0_count": 5482, "tier1_count": 19650, "tier2_count": 74868, "node_types": {"OU": 5011, "ServiceAccount": 10001, "User": 44766, "Computer": 25113, "Group": 15109}, "edge_types": {"DCSync": 6, "AddAllowedToAct": 23024, "AdminTo": 28260, "ForceChangePassword": 46143, "WriteDACL": 69087, "MemberOf": 209156, "Contains": 9223, "ExecuteDCOM": 22922, "AllExtendedRights": 45834, "WriteOwner": 22993, "ReadLAPSPassword": 45957, "AllowedToDelegate": 22765, "GenericAll": 69284, "HasSession": 50841, "CanRDP": 34948, "GenericWrite": 92066, "Owns": 92245, "AddMember": 68865, "GPLink": 46427}},
+  "timing": {"load_ms": 1656.97, "bfs_ms": 0.063621, "dijkstra_ms": 0, "pareto_ms": 209.659, "omp_pareto_ms": 75.2589, "mpi_pareto_ms": 0, "threads": 4, "mpi_threads": 4, "ranks": 1, "max_rank_peak_rss_kb": 124116, "sum_ranks_peak_rss_kb": 124116},
+  "validation": {"pareto_validated": true, "serial_omp_match": true, "serial_mpi_match": true},
+  "tradeoff": {"bfs_hops": 3, "bfs_severity": 8, "bfs_risk": 1.77778, "shortest_hops": 3, "shortest_severity": 8, "shortest_risk": 1.95556, "stealthiest_hops": 5, "stealthiest_severity": 5, "stealthiest_risk": 1, "severity_reduction_pct": 37.5, "extra_hops": 2},
+  "openmp": {"threads": 4, "speedup_vs_serial": 2.78584, "efficiency_vs_serial": 0.69646, "expand_ms": 58.5411, "merge_ms": 2.92779, "labels_processed": 268905, "labels_pruned": 73176, "frontier_levels": 13, "max_frontier_size": 116255, "correct_vs_serial": true},
+  "remediation_meta": {"eval_remediate": true, "mode": "openmp", "eval_ms": 143.805, "load_imbalance": 1, "max_rank_ms": 0, "avg_rank_ms": 0, "comm_ms": 0},
+  "bfs_path": {"hops":3,"severity":8,"coverage":5,"risk":1.777778,"node_ids":[20992,47219,27276,0],"nodes":["user_020992","WS047219","user_027276","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-0","Tier-0"],"node_types":["User","Computer","User","Group"],"edge_types":["ReadLAPSPassword","AddMember","MemberOf"],"edge_severities":[4,3,1],"attack_techniques":["T1552.004","T1098",""]},
   "dijkstra_path": {"hops":0,"severity":0,"coverage":0,"risk":0.000000,"node_ids":[],"nodes":[],"node_tiers":[],"node_types":[],"edge_types":[],"edge_severities":[],"attack_techniques":[]},
   "pareto_front": [
     {"hops":3,"severity":8,"coverage":4,"risk":1.955556,"node_ids":[20992,47219,49208,0],"nodes":["user_020992","WS047219","user_049208","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-0","Tier-0"],"node_types":["User","Computer","User","Group"],"edge_types":["ReadLAPSPassword","HasSession","MemberOf"],"edge_severities":[4,3,1],"attack_techniques":["T1552.004","T1563",""]},
@@ -10,20 +14,34 @@
     {"hops":4,"severity":7,"coverage":3,"risk":1.487500,"node_ids":[20992,46683,1467,6340,0],"nodes":["user_020992","user_046683","GRP_001467","user_006340","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-2","Tier-0","Tier-0"],"node_types":["User","User","Group","User","Group"],"edge_types":["GPLink","MemberOf","AddMember","MemberOf"],"edge_severities":[2,1,3,1],"attack_techniques":["","","T1098",""]},
     {"hops":5,"severity":5,"coverage":0,"risk":1.000000,"node_ids":[20992,66130,62857,71986,69229,0],"nodes":["user_020992","GRP_066130","GRP_062857","GRP_071986","GRP_069229","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-1","Tier-2","Tier-0","Tier-0"],"node_types":["User","Group","Group","Group","Group","Group"],"edge_types":["MemberOf","MemberOf","MemberOf","MemberOf","MemberOf"],"edge_severities":[1,1,1,1,1],"attack_techniques":["","","","",""]}
   ],
+  "serial_pareto_front": [
+    {"hops":3,"severity":8,"coverage":4,"risk":1.955556,"node_ids":[20992,47219,49208,0],"nodes":["user_020992","WS047219","user_049208","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-0","Tier-0"],"node_types":["User","Computer","User","Group"],"edge_types":["ReadLAPSPassword","HasSession","MemberOf"],"edge_severities":[4,3,1],"attack_techniques":["T1552.004","T1563",""]},
+    {"hops":3,"severity":8,"coverage":5,"risk":1.777778,"node_ids":[20992,47219,27276,0],"nodes":["user_020992","WS047219","user_027276","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-0","Tier-0"],"node_types":["User","Computer","User","Group"],"edge_types":["ReadLAPSPassword","AddMember","MemberOf"],"edge_severities":[4,3,1],"attack_techniques":["T1552.004","T1098",""]},
+    {"hops":4,"severity":7,"coverage":3,"risk":1.487500,"node_ids":[20992,46683,1467,6340,0],"nodes":["user_020992","user_046683","GRP_001467","user_006340","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-2","Tier-0","Tier-0"],"node_types":["User","User","Group","User","Group"],"edge_types":["GPLink","MemberOf","AddMember","MemberOf"],"edge_severities":[2,1,3,1],"attack_techniques":["","","T1098",""]},
+    {"hops":5,"severity":5,"coverage":0,"risk":1.000000,"node_ids":[20992,66130,62857,71986,69229,0],"nodes":["user_020992","GRP_066130","GRP_062857","GRP_071986","GRP_069229","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-1","Tier-2","Tier-0","Tier-0"],"node_types":["User","Group","Group","Group","Group","Group"],"edge_types":["MemberOf","MemberOf","MemberOf","MemberOf","MemberOf"],"edge_severities":[1,1,1,1,1],"attack_techniques":["","","","",""]}
+  ],
+  "omp_pareto_front": [
+    {"hops":3,"severity":8,"coverage":5,"risk":1.777778,"node_ids":[20992,47219,27276,0],"nodes":["user_020992","WS047219","user_027276","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-0","Tier-0"],"node_types":["User","Computer","User","Group"],"edge_types":["ReadLAPSPassword","AddMember","MemberOf"],"edge_severities":[4,3,1],"attack_techniques":["T1552.004","T1098",""]},
+    {"hops":3,"severity":8,"coverage":4,"risk":1.955556,"node_ids":[20992,47219,49208,0],"nodes":["user_020992","WS047219","user_049208","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-0","Tier-0"],"node_types":["User","Computer","User","Group"],"edge_types":["ReadLAPSPassword","HasSession","MemberOf"],"edge_severities":[4,3,1],"attack_techniques":["T1552.004","T1563",""]},
+    {"hops":4,"severity":7,"coverage":3,"risk":1.487500,"node_ids":[20992,46683,1467,6340,0],"nodes":["user_020992","user_046683","GRP_001467","user_006340","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-2","Tier-0","Tier-0"],"node_types":["User","User","Group","User","Group"],"edge_types":["GPLink","MemberOf","AddMember","MemberOf"],"edge_severities":[2,1,3,1],"attack_techniques":["","","T1098",""]},
+    {"hops":5,"severity":5,"coverage":0,"risk":1.000000,"node_ids":[20992,66130,62857,71986,69229,0],"nodes":["user_020992","GRP_066130","GRP_062857","GRP_071986","GRP_069229","Domain Admins"],"node_tiers":["Tier-2","Tier-2","Tier-1","Tier-2","Tier-0","Tier-0"],"node_types":["User","Group","Group","Group","Group","Group"],"edge_types":["MemberOf","MemberOf","MemberOf","MemberOf","MemberOf"],"edge_severities":[1,1,1,1,1],"attack_techniques":["","","","",""]}
+  ],
+  "mpi_pareto_front": [
+  ],
   "remediations": [
-    {"edge": "user_020992 → GRP_066130 (MemberOf)", "type": "MemberOf", "exposure": 9, "priority": 9},
-    {"edge": "GRP_062857 → GRP_071986 (MemberOf)", "type": "MemberOf", "exposure": 9, "priority": 9},
-    {"edge": "GRP_066130 → GRP_062857 (MemberOf)", "type": "MemberOf", "exposure": 9, "priority": 9},
-    {"edge": "user_027276 → Domain Admins (MemberOf)", "type": "MemberOf", "exposure": 8, "priority": 8},
-    {"edge": "user_049208 → Domain Admins (MemberOf)", "type": "MemberOf", "exposure": 8, "priority": 8},
-    {"edge": "user_006340 → Domain Admins (MemberOf)", "type": "MemberOf", "exposure": 7, "priority": 7},
-    {"edge": "user_046683 → GRP_001467 (MemberOf)", "type": "MemberOf", "exposure": 7, "priority": 7},
-    {"edge": "GRP_069229 → Domain Admins (MemberOf)", "type": "MemberOf", "exposure": 7, "priority": 7},
-    {"edge": "GRP_071986 → GRP_069229 (MemberOf)", "type": "MemberOf", "exposure": 7, "priority": 7},
-    {"edge": "user_020992 → WS047219 (ReadLAPSPassword)", "type": "ReadLAPSPassword", "exposure": 17, "priority": 4.25},
-    {"edge": "user_020992 → user_046683 (GPLink)", "type": "GPLink", "exposure": 7, "priority": 3.5},
-    {"edge": "WS047219 → user_027276 (AddMember)", "type": "AddMember", "exposure": 8, "priority": 2.66667},
-    {"edge": "WS047219 → user_049208 (HasSession)", "type": "HasSession", "exposure": 8, "priority": 2.66667},
-    {"edge": "GRP_001467 → user_006340 (AddMember)", "type": "AddMember", "exposure": 7, "priority": 2.33333}
+    {"edge": "user_020992 → GRP_066130 (MemberOf)", "type": "MemberOf", "exposure": 9, "cost": 1, "priority": 9},
+    {"edge": "GRP_062857 → GRP_071986 (MemberOf)", "type": "MemberOf", "exposure": 9, "cost": 1, "priority": 9},
+    {"edge": "GRP_066130 → GRP_062857 (MemberOf)", "type": "MemberOf", "exposure": 9, "cost": 1, "priority": 9},
+    {"edge": "user_027276 → Domain Admins (MemberOf)", "type": "MemberOf", "exposure": 8, "cost": 1, "priority": 8},
+    {"edge": "user_049208 → Domain Admins (MemberOf)", "type": "MemberOf", "exposure": 8, "cost": 1, "priority": 8},
+    {"edge": "user_006340 → Domain Admins (MemberOf)", "type": "MemberOf", "exposure": 7, "cost": 1, "priority": 7},
+    {"edge": "user_046683 → GRP_001467 (MemberOf)", "type": "MemberOf", "exposure": 7, "cost": 1, "priority": 7},
+    {"edge": "GRP_069229 → Domain Admins (MemberOf)", "type": "MemberOf", "exposure": 7, "cost": 1, "priority": 7},
+    {"edge": "GRP_071986 → GRP_069229 (MemberOf)", "type": "MemberOf", "exposure": 7, "cost": 1, "priority": 7},
+    {"edge": "user_020992 → WS047219 (ReadLAPSPassword)", "type": "ReadLAPSPassword", "exposure": 17, "cost": 4, "priority": 4.25},
+    {"edge": "user_020992 → user_046683 (GPLink)", "type": "GPLink", "exposure": 7, "cost": 2, "priority": 3.5},
+    {"edge": "WS047219 → user_027276 (AddMember)", "type": "AddMember", "exposure": 8, "cost": 3, "priority": 2.66667},
+    {"edge": "WS047219 → user_049208 (HasSession)", "type": "HasSession", "exposure": 8, "cost": 3, "priority": 2.66667},
+    {"edge": "GRP_001467 → user_006340 (AddMember)", "type": "AddMember", "exposure": 7, "cost": 3, "priority": 2.33333}
   ]
 }

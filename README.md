@@ -79,6 +79,8 @@ mpirun --oversubscribe -np 4 ./sopf \
 
 ### 4. Run tests (1, 2, and 4 MPI ranks)
 
+The generated-dataset parity tests require `nodes.csv` and `edges.csv` for both `tiny` and `small` (see step 1). Tests use the source tree's `data/` directory regardless of the build location. To use another fixture directory, configure CMake with `-DSOPF_TEST_DATA_DIR=/absolute/path/to/data`. Missing fixtures fail the parity tests.
+
 ```bash
 ctest --output-on-failure    # Runs sopf_tests (1R), sopf_mpi_2r (2R), and sopf_mpi_4r (4R)
 # Or directly:
@@ -86,7 +88,16 @@ ctest --output-on-failure    # Runs sopf_tests (1R), sopf_mpi_2r (2R), and sopf_
 mpirun --oversubscribe -np 4 ./sopf_tests    # 43 tests: 18 serial + 16 OMP + 9 MPI/hybrid
 ```
 
-### 5. Run Phase 4 Live Demo, Weight Sensitivity & Visual Dashboard
+### 5. Launch the Interactive Web GUI (Light Theme)
+
+```bash
+# Starts local web dashboard + opens browser on http://127.0.0.1:8765
+# Controls: OpenMP threads, MPI ranks, Hybrid threads/rank, Hash/Range/Locality partition,
+# Weight profiles, Custom graph generator, BloodHound JSON import & Exact CLI Transcript
+python3 visualization/app.py
+```
+
+### 6. Run Phase 4 Live Demo, Weight Sensitivity & Visual Dashboard
 
 ```bash
 # One-command live demo (43 tests + Serial vs OpenMP vs MPI+Hybrid + BloodHound CE + SVG/HTML)
@@ -105,7 +116,7 @@ cd build
 ./sopf --input ../data/large/ --source 20992 --weight-profile conservative --algorithm all --threads 4
 ```
 
-### 6. Import real or sample BloodHound data
+### 7. Import real or sample BloodHound data
 
 ```bash
 cd generator
@@ -153,6 +164,11 @@ PDC-SOPF/
 ├── demo/
 │   ├── sopf_visual_demo.html   Interactive 1M-edge AD path explorer
 │   └── sopf_bh_demo.html       Interactive BloodHound CE SYNTHCORP explorer
+├── visualization/
+│   ├── app.py                  Local HTTP bridge invoking C++ OpenMP/MPI binary
+│   ├── index.html              Light-theme analytics dashboard
+│   ├── styles.css              Editorial light CSS theme
+│   └── app.js                  Interactive SVG charts, graph explorer & CLI view
 ├── examples/bloodhound_sample/ Synthetic SharpHound CE + legacy JSON test fixtures
 ├── scripts/
 │   ├── generate_all.sh         Generate all graph sizes
@@ -192,7 +208,7 @@ PDC-SOPF/
 
 ## Phase Progress
 
-- [x] **Phase 0** — Scope Pack (`v0.0-scope`)
+- [x] **Phase 0** — [Scope Pack](Optimised_Stealth_Path_Scope_Pack.pdf)
 - [x] **Phase 1** — Sequential baseline (`v0.1-baseline`)
 - [x] **Phase 2** — OpenMP parallel (`v0.2-openmp`)
 - [x] **Phase 3** — MPI + hybrid + draft report (`v0.3-mpi`)
